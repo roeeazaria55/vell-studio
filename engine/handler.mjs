@@ -1,3 +1,4 @@
+import {editGarment} from "./garments/edit.mjs";
 const DEFAULT_ORIGIN = "https://roeeazaria55.github.io";
 const WINDOW_MS = 60_000;
 
@@ -35,6 +36,13 @@ export function createHandler({sites = false, now, maxKeys} = {}) {
     const url = new URL(request.url);
     const allowedOrigin = env.VELL_ALLOWED_ORIGIN || DEFAULT_ORIGIN;
 
+    if (url.pathname === "/api/garments/edit") {
+      try {
+        return await editGarment(request, env, sites && request.headers.get("oai-authenticated-user-id"));
+      } catch {
+        return response(503, {error:"garment_processing_unavailable"});
+      }
+    }
     if (url.pathname === "/api/session") {
       if (origin && origin !== url.origin) return response(403, {error:"origin_not_allowed"});
       if (request.method !== "GET") return response(405, {error:"method_not_allowed"}, null, {Allow:"GET"});
