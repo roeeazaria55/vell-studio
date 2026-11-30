@@ -30,3 +30,47 @@ test("Worker export receives runtime bindings without exposing the key", async (
   });
   assert.equal((await worker.fetch(req("/api/health"), env)).status, 403);
 });
+
+test("session requires Sites identity and grants engine access only on the allowlist", async () => {
+  const {createHandler} = await import("./handler.mjs");
+  const sites = createHandler({sites:true});
+  const anonymous = req("/api/session", "GET", null);
+  const member = new Request("https://engine.example/api/session", {
+    headers:{"oai-authenticated-user-id":"member"}
+  });
+  assert.equal((await sites(anonymous)).status, 401);
+  assert.equal((await handle(member)).status, 401);
+  assert.deepEqual(await (await sites(member)).json(), {authenticated:true,engineAccess:false});
+  assert.deepEqual(await (await sites(member, {VELL_ALLOWED_USER_IDS:"owner, member"})).json(),
+    {authenticated:true,engineAccess:true});
+  assert.equal((await sites(req("/api/session"))).status, 403);
+});
+
+test("rate limits are independent per session and reset with Retry-After", async () => {
+  const {createHandler} = await import("./handler.mjs");
+  let time = 59_000;
+  const sites = createHandler({sites:true, now:()=>time});
+  const session = id => new Request("https://engine.example/api/session", {
+    headers:{"oai-authenticated-user-id":id}
+  });
+  for (let i = 0; i < 20; i++) assert.equal((await sites(session("one"))).status, 200);
+  const blocked = await sites(session("one"));
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.headers.get("Retry-After"), "1");
+  assert.equal((await sites(session("two"))).status, 200);
+  time += 1_000;
+  assert.equal((await sites(session("one"))).status, 200);
+});
+
+test("health rate limit preserves CORS and bounds counter storage", async () => {
+  const {createHandler} = await import("./handler.mjs");
+  const sites = createHandler({sites:true, maxKeys:1});
+  const health = ip => new Request("https://engine.example/api/health", {
+    headers:{Origin:origin,"CF-Connecting-IP":ip}
+  });
+  for (let i = 0; i < 60; i++) assert.equal((await sites(health("192.0.2.1"))).status, 200);
+  const blocked = await sites(health("192.0.2.1"));
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.headers.get("Access-Control-Allow-Origin"), origin);
+  assert.equal((await sites(health("192.0.2.2"))).status, 429);
+});

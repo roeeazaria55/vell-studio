@@ -31,3 +31,9 @@ The current health endpoint works without a key and does not report its presence
 ## Future Vercel deployment
 
 Select `engine/` as the Vercel project root. Mount `handle(request, env)` from `handler.mjs` in a Vercel function at `/api/health`, passing server environment bindings from the selected runtime. Use the same CORS and response tests against that deployment. `server.mjs` is a standalone Node runner. The Sites Worker build and manifest are specific to Sites.
+
+## Access and request limits
+
+The deployed health route accepts credential-free requests from the Pages origin. Only health is connected to the studio. The same-origin Sites session endpoint at `GET /api/session` uses the authenticated identity injected by Sites dispatch. To start sign-in, navigate to `/signin-with-chatgpt?return_to=%2Fapi%2Fsession` on the engine origin. Session responses omit user identifiers. Set `VELL_ALLOWED_USER_IDS` to an explicit, comma-separated allowlist to authorize access for future engine operations. With no allowlist, the session reports `engineAccess: false`. The Node adapter ignores Sites identity headers.
+
+The Worker enforces a fixed one-minute window, with 60 health requests per ingress IP and 20 session requests per authenticated user. Counters are bounded and local to each Worker isolate. These limits protect the foundation endpoints and reset on isolate replacement. Before enabling billable operations, add a shared atomic quota and a spend cap across replicas, and enforce authorization at each operation.
