@@ -95,6 +95,12 @@ const Wardrobe=(()=>{
       edit.setAttribute('aria-label','Edit '+item.name);
       edit.onclick=()=>openEditor(item);
       card.append(select,edit);
+      if(item.category==='tops'&&document.documentElement.dataset.trial){
+        const wear=document.createElement('button');
+        wear.textContent='Try on';
+        wear.onclick=()=>tryOnTop(item);
+        card.append(wear);
+      }
       byId('wardrobeItems').append(card);
       if(focused?.garment===item.id)select.focus({preventScroll:true});
     }

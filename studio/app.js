@@ -124,6 +124,10 @@ async function showLook(index){
   const host=$('figs'), outgoing=host.lastElementChild;
   if(outgoing?.dataset.key===lookKey(index,model))return;
   const incoming=fig(index,model);
+  installFigure(incoming);
+}
+function installFigure(incoming){
+  const host=$('figs'),outgoing=host.lastElementChild;
   incoming.classList.add('in');
   outgoing?.classList.add('outgoing');
   host.append(incoming);
@@ -133,6 +137,7 @@ async function showLook(index){
       clearTimeout(timer);
       incoming.removeEventListener('animationend',onEnd);
       outgoing?.remove();
+      if(outgoing?.dataset.blob)URL.revokeObjectURL(outgoing.dataset.blob);
       incoming.classList.remove('in');
       resolve();
     }

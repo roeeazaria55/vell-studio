@@ -21,10 +21,11 @@ export async function editGarment(request, env, userId) {
     return json(400,{error:"invalid_trial_input"});
   const files = [form.get("garment")];
   if (stage === "try-on") {
-    const refs = {male:"https://roeeazaria55.github.io/vell-studio/studio/assets/male/denim.webp",female:"https://images.higgs.ai/?default=1&output=webp&url="+encodeURIComponent("https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261112_034542_a6430ecf-9862-412c-8ef6-5745115bd78c.png")+"&w=1360&q=85"};
-    const id = form.get("modelId");
-    if (!Object.hasOwn(refs,id)) return json(400,{error:"unknown_character"});
-    const reference = await fetch(refs[id]);
+    const refs = /* studio-references */ {};
+    const id = form.get("modelId"), look = Number(form.get("lookIndex"));
+    const path = Object.hasOwn(refs,id) && Number.isInteger(look) && refs[id][look];
+    if (!path) return json(400,{error:"unknown_character"});
+    const reference = await fetch(new URL(path,"https://roeeazaria55.github.io/vell-studio/"));
     if (!reference.ok) return json(503,{error:"reference_unavailable"});
     files.unshift(new File([await reference.blob()], "character.webp",{type:"image/webp"}));
   }
