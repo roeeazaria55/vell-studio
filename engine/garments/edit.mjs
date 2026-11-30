@@ -8,8 +8,6 @@ const json = (status, data) => Response.json(data, {status, headers:{"Cache-Cont
 
 export async function editGarment(request, env, userId) {
   if (!userId) return json(401,{error:"sign_in_required"});
-  if (!(env.VELL_ALLOWED_USER_IDS || "").split(",").map(s=>s.trim()).includes(userId))
-    return json(403,{error:"trial_access_required"});
   if (request.method !== "POST") return json(405,{error:"post_required"});
   if (request.headers.get("Origin") !== new URL(request.url).origin) return json(403,{error:"origin_not_allowed"});
   if (env.VELL_TRIAL_MODE !== "single-test" || !env.DB || !env.BUCKET || !env.OPENAI_API_KEY)
@@ -21,7 +19,15 @@ export async function editGarment(request, env, userId) {
   const stage = form.get("stage");
   if (!Object.hasOwn(prompts,stage) || form.get("category") !== "tops" || form.get("consent") !== "yes")
     return json(400,{error:"invalid_trial_input"});
-  const files = stage === "product" ? [form.get("garment")] : [form.get("character"),form.get("garment")];
+  const files = [form.get("garment")];
+  if (stage === "try-on") {
+    const refs = {male:"https://roeeazaria55.github.io/vell-studio/studio/assets/male/denim.webp",female:"https://images.higgs.ai/?default=1&output=webp&url="+encodeURIComponent("https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261112_034542_a6430ecf-9862-412c-8ef6-5745115bd78c.png")+"&w=1360&q=85"};
+    const id = form.get("modelId");
+    if (!Object.hasOwn(refs,id)) return json(400,{error:"unknown_character"});
+    const reference = await fetch(refs[id]);
+    if (!reference.ok) return json(503,{error:"reference_unavailable"});
+    files.unshift(new File([await reference.blob()], "character.webp",{type:"image/webp"}));
+  }
   const digest = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),
     b=>b.toString(16).padStart(2,"0")).join("");
   const hashes = [];

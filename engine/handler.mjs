@@ -1,3 +1,4 @@
+import {preview} from "./garments/preview.mjs";
 import {editGarment} from "./garments/edit.mjs";
 const DEFAULT_ORIGIN = "https://roeeazaria55.github.io";
 const WINDOW_MS = 60_000;
@@ -36,9 +37,11 @@ export function createHandler({sites = false, now, maxKeys} = {}) {
     const url = new URL(request.url);
     const allowedOrigin = env.VELL_ALLOWED_ORIGIN || DEFAULT_ORIGIN;
 
+    const trialOwner = Boolean(sites && request.headers.get("oai-authenticated-user-id") && env.VELL_TRIAL_OWNER_EMAIL && request.headers.get("oai-authenticated-user-email")?.toLowerCase() === env.VELL_TRIAL_OWNER_EMAIL.toLowerCase());
+    if (url.pathname === "/preview" && request.method === "GET") return preview(request, trialOwner);
     if (url.pathname === "/api/garments/edit") {
       try {
-        return await editGarment(request, env, sites && request.headers.get("oai-authenticated-user-id"));
+        return await editGarment(request, env, trialOwner && request.headers.get("oai-authenticated-user-id"));
       } catch {
         return response(503, {error:"garment_processing_unavailable"});
       }
