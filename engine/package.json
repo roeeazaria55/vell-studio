@@ -1,0 +1,11 @@
+{
+  "name": "vell-engine",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=20"},
+  "scripts": {
+    "build": "node build-sites.mjs",
+    "test": "node handler.test.mjs",
+    "start": "node server.mjs"
+  }
+}
