@@ -24,3 +24,11 @@ The male pack includes a neutral reference and eight wardrobe masters. The gener
 History keeps complete snapshots, including the selected character. Favourites and cart entries are namespaced by character. Library cards resolve their asset from the saved character and retain look, height, build, framing and grade. Saved cards persist in local browser storage. The original Library kept saves in memory. Older snapshots with numeric favourites and build values are normalized when loaded.
 
 `future-inputs.d.ts` describes Custom Character intake, garment classification and cutout, wardrobe look composition and a cancellable server try-on contract. A future server adapter should keep provider credentials server-side and obtain approval before transferring personal images or incurring charges. A generated result should enter the studio as a registered asset and use the same decode and wipe transition. These integration points have no active provider or upload UI.
+
+## Local wardrobe
+
+Outfits provides separate Looks and My Wardrobe views. Capture uses the phone's rear-facing camera when available, with a native image capture input as a fallback. Gallery files are retained byte for byte. Live captures are stored as JPEG files at the camera stream's frame dimensions. The editor checks whether the browser can decode the image before enabling a new save.
+
+The `vell-wardrobe` IndexedDB database has independent `garments` and `outfits` stores. Garments retain the original file, an ID, category, title and creation time. An outfit references garment IDs, with one slot each for top, bottom, outerwear and shoes, and a list for accessories. Each character has its own current outfit. Deleting or recategorizing an item clears affected references in the same transaction while preserving the other slots.
+
+The runtime `GarmentEngine` supplies local storage operations. The `GarmentRenderProvider` contract in `future-inputs.d.ts` is the boundary for a future server-side image-processing and try-on integration. The current wardrobe selection only updates the outfit record.

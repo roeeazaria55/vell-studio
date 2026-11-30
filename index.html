@@ -30,14 +30,27 @@
   #viewBtn svg{width:17px;height:17px}
   #exitClean{right:12px;bottom:calc(12px + env(safe-area-inset-bottom))}
 }
-</style></head><body>
+</style><link rel="stylesheet" href="studio/wardrobe.css"></head><body>
 <div id="scene"><div id="grade"><div id="bg"></div><div id="tint"></div></div><div id="vignette"></div></div>
 <main id="stage">
 <div id="modelWrap" class="full"><div id="shadow"></div><div id="modelInner"><div id="breath"><div id="figs"></div><div id="scan"></div><div id="hotspots"></div></div></div></div>
 <div id="logo"><strong>VELL</strong><span>CREATE A VELL</span></div><nav id="tabs" class="glass" aria-label="Character steps"><div id="tabInd" class="pill-on"></div></nav><div id="icons"></div><div id="moreMenu" class="glass"></div>
 <section id="profile" class="glass"><div id="avatar" class="avatar"></div><div class="identity"><div class="nameRow"><span id="name">Han Seo-yeon</span><button id="edit" class="round" aria-label="Edit name"></button><button id="shuffle" class="round" aria-label="Shuffle identity"></button></div><div class="meta"><span id="age">23</span><i></i><span id="city">Seoul, KR</span><i></i><span class="weather" title="Overcast · soft daylight"><span id="cloud"></span><span id="temp">14°C</span></span></div></div></section>
 <nav id="side" class="glass" aria-label="Style menu"><div id="sideInd" class="pill-on"></div></nav><button id="rand" class="glass"></button>
-<section id="panel" class="glass"><div id="vOutfits" class="view"><h3>OUTFITS <small id="lookCount">8 looks</small></h3><div id="cats" class="cats"></div><div id="grid" class="outfitGrid"></div><div id="accordion" class="accordion"></div></div><div id="vTune" class="view"></div><div id="vDNA" class="view"><h3>DNA <small>identity seed</small></h3><svg id="helix" viewBox="0 0 300 120"></svg><div class="dnaRows" id="dnaRows"></div><button id="reseed" class="outline">Re-seed identity</button></div><div id="vBody" class="view"><h3>BODY</h3><div id="bodyControls"></div></div><div id="vPersonality" class="view"><h3>PERSONALITY <small>pick up to 3</small></h3><div id="traitOpts" class="opts"></div><svg id="radar" viewBox="0 0 250 210"></svg><div id="radarSliders"></div></div><div id="vStory" class="view"><h3>STORY <small>auto-written from your choices</small></h3><div id="bio"></div><button id="rewrite" class="outline">Rewrite story</button></div></section>
+<section id="panel" class="glass"><div id="vOutfits" class="view"><div class="outfitsHeader">
+<div class="outfitModes" aria-label="Outfit source" role="group">
+<button id="showLooks" aria-pressed="true" aria-controls="catalogLooks">LOOKS</button>
+<button id="showWardrobe" aria-pressed="false" aria-controls="wardrobe">MY WARDROBE</button>
+</div><small id="lookCount">8 looks</small></div>
+<div id="catalogLooks"><div id="cats" class="cats"></div><div id="grid" class="outfitGrid"></div><div id="accordion" class="accordion"></div></div>
+<section id="wardrobe" hidden aria-label="My wardrobe">
+<button id="scanGarment" class="outline">SCAN GARMENT</button>
+<p class="wardrobeNote">Build an outfit from your items. Try-on is unavailable.</p>
+<details id="wardrobeSelection"><summary>Current outfit <span id="wardrobeCharacter"></span></summary><ul id="wardrobeSlots"></ul></details>
+<div id="wardrobeCategories" role="group" aria-label="Garment category"></div>
+<p id="wardrobeStatus" role="status"></p>
+<div id="wardrobeItems"></div>
+</section></div><div id="vTune" class="view"></div><div id="vDNA" class="view"><h3>DNA <small>identity seed</small></h3><svg id="helix" viewBox="0 0 300 120"></svg><div class="dnaRows" id="dnaRows"></div><button id="reseed" class="outline">Re-seed identity</button></div><div id="vBody" class="view"><h3>BODY</h3><div id="bodyControls"></div></div><div id="vPersonality" class="view"><h3>PERSONALITY <small>pick up to 3</small></h3><div id="traitOpts" class="opts"></div><svg id="radar" viewBox="0 0 250 210"></svg><div id="radarSliders"></div></div><div id="vStory" class="view"><h3>STORY <small>auto-written from your choices</small></h3><div id="bio"></div><button id="rewrite" class="outline">Rewrite story</button></div></section>
 <nav id="mobileTools" class="glass" aria-label="Studio panels">
 <button data-sheet="edit" aria-controls="panel" aria-expanded="false">Edit</button>
 <button data-sheet="filters" aria-controls="filt" aria-expanded="false">Filters</button>
@@ -72,4 +85,26 @@
 <script defer src="studio/male.js"></script>
 <script defer src="studio/characters.js"></script>
 <script defer src="studio/body.js"></script>
+<dialog id="garmentDialog" aria-labelledby="garmentTitle">
+<form id="garmentForm">
+<header><h2 id="garmentTitle">Scan garment</h2><button type="button" id="closeGarment" aria-label="Close">×</button></header>
+<div id="garmentMedia" hidden>
+<video id="garmentVideo" autoplay muted playsinline hidden></video>
+<img id="garmentPreview" alt="Garment preview" hidden>
+</div>
+<div id="garmentSources">
+<button type="button" class="opt" id="openGarmentCamera">Camera</button>
+<button type="button" class="opt" id="pickGarmentGallery">Gallery</button>
+<button type="button" class="opt" id="nativeGarmentCamera" hidden>Device camera</button>
+<button type="button" class="opt" id="takeGarmentPhoto" hidden>Take photo</button>
+</div>
+<input type="file" id="garmentCameraInput" accept="image/*" capture="environment" hidden>
+<input type="file" id="garmentGalleryInput" accept="image/*" hidden>
+<label for="garmentName">Item name</label><input id="garmentName" required maxlength="80">
+<label for="garmentCategory">Category</label><select id="garmentCategory" required></select>
+<p id="garmentMessage" role="status"></p>
+<footer><button type="button" class="opt" id="deleteGarment" hidden>Delete</button><button type="submit" class="opt" id="saveGarment" disabled>Save garment</button></footer>
+</form></dialog>
+<script defer src="studio/garment-engine.js"></script>
+<script defer src="studio/wardrobe.js"></script>
 <script defer src="studio/app.js"></script></body></html>

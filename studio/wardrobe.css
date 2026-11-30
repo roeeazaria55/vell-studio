@@ -1,0 +1,53 @@
+[hidden]{display:none!important}
+.outfitsHeader{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;flex:none}
+#lookCount,.wardrobeNote,#wardrobeStatus{font-size:13px;color:var(--ink-2)}
+.outfitModes{display:flex;gap:4px}
+.outfitModes button{padding:5px 9px;border-radius:9px;font-size:13px;letter-spacing:.035em}
+.outfitModes button[aria-pressed=true],#wardrobe button[aria-pressed=true]{
+  background:var(--glass-2);box-shadow:var(--glow)
+}
+#catalogLooks{display:flex;flex:1;flex-direction:column;min-height:0}
+#wardrobe{min-height:0;flex:1;overflow:auto;padding:3px;scrollbar-width:thin;overscroll-behavior:contain}
+#scanGarment{letter-spacing:.05em}
+.wardrobeNote{margin:10px 0}
+#wardrobeStatus{margin:8px 0}
+#wardrobeStatus:empty,#garmentMessage:empty{display:none}
+#wardrobeSelection{background:var(--glass-2);border:1px solid var(--line);border-radius:12px;margin-bottom:10px}
+#wardrobeSelection summary{cursor:pointer;padding:11px}
+#wardrobeCharacter{float:right;font-size:13px;color:var(--ink-2)}
+#wardrobeSlots{margin:0 10px 9px;padding:0;list-style:none;font-size:14px}
+#wardrobeSlots li{padding:4px;overflow-wrap:anywhere}
+#wardrobeCategories{display:flex;gap:7px;flex-wrap:wrap;padding:2px}
+#wardrobeCategories .opt{padding:7px 8px;font-size:13px}
+#wardrobeItems{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding:2px}
+.garmentCard{display:flex;flex-direction:column;gap:5px;min-width:0}
+.garmentCard button{border-radius:11px;background:var(--glass-2);border:1px solid var(--line)}
+.garmentCard button:first-child{overflow:hidden;flex:1}
+.garmentCard button:last-child{min-height:36px;font-size:13px}
+.garmentCard img{display:block;width:100%;aspect-ratio:1;object-fit:cover}
+.garmentCard span{display:block;overflow-wrap:anywhere;padding:5px;font-size:13px}
+#garmentDialog{
+  width:min(460px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding:18px;
+  color:white;background:rgba(38,36,40,.85);border:1px solid var(--line);border-radius:22px;
+  backdrop-filter:blur(22px) saturate(140%);box-shadow:0 18px 42px rgba(0,0,0,.35);overflow:auto
+}
+#garmentDialog::backdrop{background:rgba(22,20,24,.42)}
+#garmentForm header,#garmentForm footer,#garmentSources{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#garmentForm header{justify-content:space-between}
+#garmentForm footer{justify-content:flex-end;margin-top:12px}
+#garmentForm h2{font-size:20px;font-weight:500;margin:0}
+#closeGarment{width:44px;height:44px;font-size:25px}
+#garmentForm label{display:block;margin-top:10px;margin-bottom:4px}
+#garmentForm input:not([type=file]),#garmentForm select{
+  width:100%;min-height:44px;padding:8px;color:inherit;background:#3a373e;
+  border:1px solid var(--line);border-radius:10px;font:inherit;font-size:16px
+}
+#garmentMedia{margin-bottom:10px;border-radius:12px;background:rgba(0,0,0,.25);overflow:hidden}
+#garmentMedia :is(img,video){display:block;width:100%;max-height:min(36dvh,320px);object-fit:contain}
+#garmentMessage{font-size:14px;color:var(--ink-2)}
+#garmentForm .opt{min-height:44px}
+@media (max-width:760px), (max-height:550px) and (pointer:coarse){
+  .outfitModes button,#wardrobeCategories .opt,.garmentCard button:last-child,#wardrobeSelection summary{min-height:44px}
+  #catalogLooks{flex:none}
+  #wardrobe{flex:none;overflow:visible}
+}
