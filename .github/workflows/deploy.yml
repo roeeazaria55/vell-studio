@@ -24,6 +24,7 @@ jobs:
           mkdir -p _site
           test -s index.html
           cp index.html _site/index.html
+          cp -R studio _site/studio
           touch _site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:

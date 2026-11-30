@@ -1,0 +1,81 @@
+#mobileTools{display:none}
+#vBody .sectionLabel:first-child{margin-top:0}
+@media (max-width:760px), (max-height:550px) and (pointer:coarse){
+  #stage{inset:0;width:100%;height:100%;height:100dvh;transform:none}
+  #logo{left:14px;top:16px}
+  #logo strong{font-size:34px}
+  #logo span{display:none}
+  #icons{right:12px;top:10px;gap:5px}
+  #icons button{width:44px;height:44px}
+  #moreMenu{right:12px;top:60px}
+  #modelWrap{
+    left:50%;top:auto;bottom:125px;margin-left:0;
+    transform:translateX(-50%) scale(var(--mobile-model,.58));
+  }
+  #stage:not([data-ready]) #modelWrap{transition:none}
+  #modelWrap.mid{transform:translate(-50%,calc(331.5px * var(--mobile-model,.58))) scale(calc(var(--mobile-model,.58) * 1.5))}
+  #modelWrap.portrait{transform:translate(-50%,calc(928.2px * var(--mobile-model,.58))) scale(calc(var(--mobile-model,.58) * 2.4))}
+  #ctrl,#mobileTools{left:12px;right:12px;width:auto;height:48px;z-index:6}
+  #ctrl{top:auto;bottom:calc(62px + env(safe-area-inset-bottom))}
+  #ctrl button{font-size:13px;gap:4px}
+  #ctrl svg{width:17px}
+  #mobileTools{display:flex;align-items:center;bottom:calc(8px + env(safe-area-inset-bottom));padding:1px 4px}
+  #mobileTools button{flex:1;height:44px;border-radius:16px}
+  #mobileTools button[aria-expanded=true]{background:var(--glass-2);box-shadow:var(--glow)}
+  #tabs,#side,#rand,#panel,#profile,#real,#filt,#save{visibility:hidden;pointer-events:none}
+  #stage[data-sheet=edit] :is(#tabs,#panel),#stage[data-sheet=profile] :is(#profile,#save),
+  #stage[data-sheet=filters] :is(#real,#filt),#stage[data-sheet=edit]:not(.other) :is(#side,#rand){
+    visibility:visible;pointer-events:auto;
+  }
+  #tabs{top:64px;left:12px;width:calc(100% - 24px);height:48px;z-index:5}
+  #tabs button{height:40px;font-size:11px;letter-spacing:0}
+  #tabInd{top:4px;height:38px}
+  #side{top:118px;left:12px;width:calc(100% - 24px);height:50px;padding:2px 5px;flex-direction:row;overflow:auto;z-index:5}
+  #side button{height:44px;padding:0 10px;gap:5px;font-size:14px}
+  #side button.on{background:var(--glass-2)}
+  #side button svg{width:18px}
+  #sideInd{display:none}
+  #rand{left:12px;right:12px;width:auto;top:auto;bottom:calc(117px + env(safe-area-inset-bottom));height:44px;z-index:5}
+  #panel{
+    inset:auto 12px calc(168px + env(safe-area-inset-bottom));width:auto;
+    height:min(46dvh,490px);z-index:4;padding:0
+  }
+  #stage.other #panel{bottom:calc(117px + env(safe-area-inset-bottom))}
+  .view{inset:10px 12px;overflow-y:auto;overscroll-behavior:contain;padding-right:6px}
+  .view:not(.on){visibility:hidden!important;pointer-events:none}
+  #stage:not([data-sheet=edit]) .view{visibility:hidden!important;pointer-events:none}
+  .cats{overflow-x:auto;flex:none;gap:8px;padding:4px}
+  .cat{flex:none;width:49px}
+  .cat span{width:44px;height:44px}
+  .outfitGrid{height:auto;grid-auto-rows:106px;gap:7px;padding:3px;margin:8px 0}
+  .look{height:106px}
+  .lookTag{transform:none;font-size:10px;white-space:normal}
+  .accordion{overflow:visible;flex:none;margin-top:0}
+  .accHead,.opt{min-height:44px}
+  .piece button{width:44px;height:44px}
+  #real,#filt,#profile,#save,#lib{top:auto;left:12px;right:12px;width:auto}
+  #profile{top:64px;height:112px}
+  #profile .avatar{width:98px;height:98px}
+  .nameRow button{width:44px;height:44px}
+  #name{font-size:clamp(15px,5vw,24px)}
+  #profile .meta{font-size:13px;gap:8px}
+  #real{bottom:calc(206px + env(safe-area-inset-bottom));height:82px}
+  #filt{bottom:calc(117px + env(safe-area-inset-bottom));height:82px;gap:9px;padding:8px}
+  #filterBtn,.dropdown,#filterMenu{width:116px}
+  #filterBtn,#filterMenu button{min-height:44px}
+  #thumbs{overflow:auto;flex:1;min-width:0;padding:4px}
+  .thumb{flex:none}
+  #nextFilter{width:44px;height:44px}
+  #save{bottom:calc(117px + env(safe-area-inset-bottom));height:58px;padding:6px}
+  #lib{bottom:calc(182px + env(safe-area-inset-bottom));z-index:7;background:rgba(38,36,40,.66)}
+  #toast{top:58px;max-width:90%;width:max-content}
+  .spot::after{width:7px;height:7px}
+  .spot{width:54px;height:54px;margin:-27px;border:0;background:none;backdrop-filter:none}
+  .spot::before{inset:13px}
+  .look,.accHead,.piece button,#mobileTools,#ctrl{touch-action:manipulation}
+}
+@media (max-width:760px), (max-height:550px) and (pointer:coarse){
+  #stage{touch-action:pan-y}
+  #side,#thumbs,.cats,#savedRow{touch-action:pan-x}
+  .opts{flex-shrink:0}
+}
