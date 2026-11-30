@@ -5,7 +5,8 @@ async function tryOnTop(item){
   const access=document.documentElement.dataset.trial;
   if(access==='signin'){location.assign('/signin-with-chatgpt?return_to=%2Fpreview');return}
   if(access!=='owner'){toast('This account does not have trial access');return}
-  if(!confirm('Send this garment and the current VELL character to OpenAI for the one paid try-on?'))return;
+  if(!await confirmTrial(item))return;
+  if(trialPending)return;
   const token=lookToken,model=character(),index=S.look;
   const toastHost=$('toast');
   trialPending=true;
@@ -47,4 +48,17 @@ async function tryOnTop(item){
     toast('Try-on ready');
   }catch(error){toast('Try-on unavailable · '+error.message)}
   finally{if(url)URL.revokeObjectURL(url);trialPending=false}
+}
+
+function confirmTrial(item){
+  const dialog=document.createElement('dialog');
+  dialog.className='trialConfirm';
+  dialog.innerHTML='<form method="dialog"><h3>Try on this top?</h3><img alt="Selected top"><p>Send this photo and the current VELL character to OpenAI for one paid try-on.</p><button class="opt" value="cancel" autofocus>Cancel</button> <button class="opt" value="send">Send to OpenAI</button></form>';
+  const url=URL.createObjectURL(item.source);
+  dialog.querySelector('img').src=url;
+  document.body.append(dialog);dialog.showModal();
+  return new Promise(resolve=>dialog.addEventListener('close',()=>{
+    const confirmed=dialog.returnValue==='send';
+    URL.revokeObjectURL(url);dialog.remove();resolve(confirmed);
+  },{once:true}));
 }

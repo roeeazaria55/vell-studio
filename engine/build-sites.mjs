@@ -1,6 +1,6 @@
 import {readFile,writeFile,mkdir,readdir} from "node:fs/promises";
 import vm from "node:vm";
-const root=new URL("../",import.meta.url);
+const root=new URL(process.env.VELL_STUDIO_ROOT || "../",import.meta.url);
 const output=new URL("./dist/server/",import.meta.url);
 await mkdir(output,{recursive:true});
 const files={"/index.html":await readFile(new URL("index.html",root),"utf8")};
