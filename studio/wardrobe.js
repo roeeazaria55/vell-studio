@@ -16,7 +16,6 @@ const Wardrobe=(()=>{
     byId('showLooks').setAttribute('aria-pressed',String(!wardrobe));
     byId('showWardrobe').setAttribute('aria-pressed',String(wardrobe));
     saveMode();
-    showLook(S.look);
     if(wardrobe)refresh();
     else{
       ++readVersion;
@@ -96,7 +95,7 @@ const Wardrobe=(()=>{
     for(const button of byId('wardrobeCategories').children){
       button.setAttribute('aria-pressed',String(button.dataset.category===group));
     }
-    const visible=items.filter(item=>GarmentEngine.wearable(item,characterId));
+    const visible=items.filter(item=>GarmentEngine.wearable(item,'male'));
     status(visible.length?'':'No '+categories[group][0].toLowerCase()+' saved.');
     for(const item of visible){
       const slot=categories[item.category][1];
@@ -111,16 +110,25 @@ const Wardrobe=(()=>{
       const img=document.createElement('img');
       img.alt='';
       img.loading='lazy';
-      img.src=URL.createObjectURL(item.compiled?.processed||item.source);
-      listUrls.push(img.src);
+      if(item.account)img.src='/api/wardrobe?id='+encodeURIComponent(item.id)+'&part=processed';
+      else{img.src=URL.createObjectURL(item.compiled?.processed||item.source);listUrls.push(img.src)}
+      img.onerror=()=>{img.hidden=true};
       const name=document.createElement('span');
       name.textContent=item.name+(item.compiled?.quality==='fixture'?' · Test sample':'');
       select.append(img,name);
-      select.onclick=()=>toggle(item.id);
+      const action=document.createElement('button');
+      action.type='button';action.textContent='TRY ON';
+      action.onclick=select.onclick=()=>toggle(item.id,false);
+
       const edit=document.createElement('button');
       edit.type='button';
       bindDelete(edit,item);
-      card.append(select,edit);
+      card.append(select,action);
+      if(selected){
+        const off=document.createElement('button');off.type='button';off.textContent='TAKE OFF';
+        off.onclick=()=>toggle(item.id,true);card.append(off);
+      }
+      card.append(edit);
       byId('wardrobeItems').append(card);
       if(focused?.garment===item.id)select.focus({preventScroll:true});
     }
@@ -145,6 +153,21 @@ const Wardrobe=(()=>{
     };
   }
 
+  let lastImage=null;
+  const log=[];
+  function trace(message,failed=false){
+    log.push(new Date().toLocaleTimeString()+' · '+message);
+    if(log.length>12)log.shift();
+    byId('tryLog').textContent=log.join('\n');
+    if(failed){byId('tryDiagnostics').open=true;setMode(true);if(mobile.matches)openSheet('edit')}
+  }
+  function composite(blob){
+    const url=URL.createObjectURL(blob);
+    if(lastImage)URL.revokeObjectURL(lastImage);
+    lastImage=url;
+    const link=byId('tryImage');link.href=url;link.hidden=false;
+    return url;
+  }
   let rendering=false;
   async function equip(patch){
     if(rendering)throw Error('Wait for the current scan to finish.');
@@ -157,11 +180,18 @@ const Wardrobe=(()=>{
       if(Object.hasOwn(patch,'topId'))await GarmentEngine.setTop(model,patch.topId);
       else await GarmentEngine.setTrousers(model,patch.trousers);
       await refresh();
-    }catch(error){await showLook(S.look);throw error}
+    }catch(error){trace(error.message,true);throw error}
     finally{rendering=false}
   }
-  async function toggle(id){
-    try{await equip({topId:snapshot.outfit.topId===id?null:id})}
+  async function toggle(id,selected){
+    if(rendering)return;
+    try{
+      if(characterId!=='male')pickCharacter('male');
+      setMode(false);if(mobile.matches)openSheet('');
+      trace(selected?'Taking off garment':'Trying on '+id);
+      await equip({topId:selected?null:id});
+      trace('Outfit saved');
+    }
     catch(error){status(error.message);toast(error.message)}
   }
 
@@ -508,5 +538,5 @@ const Wardrobe=(()=>{
     window.addEventListener('pagehide',()=>{stopCamera();if(!busy)setBusy(false)});
   }
 
-  return {init,setCharacter,showLooks,showWardrobe:()=>setMode(true),isOpen:()=>!host.hidden};
+  return {trace,composite,busy:()=>rendering,init,setCharacter,showLooks,showWardrobe:()=>setMode(true),isOpen:()=>!host.hidden};
 })();

@@ -76,7 +76,7 @@ const GarmentEngine=(()=>{
 
   function wearable(item,id){
     return item.category==='tops'&&id==='male'&&item.compiled?.characterId===id&&
-      item.compiled.quality==='passed'&&item.compiled.blob instanceof Blob&&item.compiled.compositionChecked===true;
+      item.compiled.quality==='passed'&&(item.account||item.compiled.blob instanceof Blob)&&item.compiled.compositionChecked===true;
   }
   async function save({id,name,category,source,compiled}){
     if(category!=='tops'||compiled?.quality!=='passed'||compiled.characterId!=='male')throw Error('A processed VELL top is required.');
@@ -172,11 +172,10 @@ const GarmentEngine=(()=>{
   async function cloudRead(characterId){
     if(document.documentElement.dataset.trial==='signin')return {items:[],outfit:emptyOutfit(characterId)};
     const manifest=await (await api()).json();
-    const items=await Promise.all(manifest.items.map(async row=>{
-      const [source,processed,blob]=await Promise.all(['source','processed','layer'].map(p=>cached(manifest.account,row.id,p)));
+    const items=manifest.items.map(row=>{
       const cut=row.kind==='sweatshirt'?{y:253,left:121,right:235,hand:319}:{y:254,left:122,right:233,hand:319};
-      return {...row,source,category:'tops',updatedAt:row.created,compiled:{anchors:row.metadata?.anchors,registration:row.metadata?.registration,occlusion:row.metadata?.occlusion,kind:row.kind,characterId:'male',rig:'vell-male-athletic-v1',quality:'passed',compositionChecked:true,upperPlate:true,cut,processed,blob}};
-    }));
+      return {...row,account:manifest.account,category:'tops',updatedAt:row.created,compiled:{...row.metadata,kind:row.kind,characterId:'male',rig:'vell-male-athletic-v1',quality:'passed',compositionChecked:true,upperPlate:true,cut}};
+    });
     return {items,outfit:{...emptyOutfit(characterId),...(characterId==='male'?manifest.outfit:{})}};
   }
   async function cloudSave({name,source,compiled}){
@@ -191,7 +190,7 @@ const GarmentEngine=(()=>{
   async function changeOutfit(patch){
     await api('',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(patch)});
   }
-  if(hosted)return {wearable,categories,read:cloudRead,save:cloudSave,remove:id=>api('?id='+encodeURIComponent(id),{method:'DELETE'}),
+  if(hosted)return {layer:async item=>({...item.compiled,blob:await cached(item.account,item.id,"layer")}),wearable,categories,read:cloudRead,save:cloudSave,remove:id=>api('?id='+encodeURIComponent(id),{method:'DELETE'}),
     setTop:(_character,id)=>changeOutfit({topId:id}),setTrousers:(_character,trousers)=>changeOutfit({trousers}),
     localItems:async()=>(await read('male')).items.filter(item=>item.compiled?.quality==='passed'),
     importItem:async item=>{await cloudSave(item);await remove(item.id)}};

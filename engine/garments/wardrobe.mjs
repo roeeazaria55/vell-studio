@@ -51,9 +51,25 @@ export async function personalWardrobe(request,env,identity){
     }
     const header=new DataView(await data.get("layer").slice(0,26).arrayBuffer());
     if(header.byteLength<26||header.getUint32(0)!==0x89504e47||header.getUint32(16)!==1360||header.getUint32(20)!==2048||header.getUint8(25)!==6)return reply(400,{error:"A registered RGBA layer is required"});
-    const created=Date.now(),newId=crypto.randomUUID();
+    const hash=new Uint8Array(await crypto.subtle.digest("SHA-256",await data.get("layer").arrayBuffer()));
+    const hex=Array.from(hash.slice(0,16),b=>b.toString(16).padStart(2,"0")).join("");
+    const newId=[hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-");
+    if(await sql("SELECT id FROM wardrobe_items WHERE owner=? AND id=?",owner,newId).first())return reply(200,{id:newId});
+    // Recognize cloud items saved before content-derived IDs were introduced.
+    const previous=await sql("SELECT id FROM wardrobe_items WHERE owner=? AND json_extract(metadata,'$.layerDigest') IS NULL",owner).all();
+    for(const row of previous.results){
+      const stored=await env.BUCKET.get(key(row.id,'layer'));
+      if(!stored)continue;
+      const bytes=await new Response(stored.body).arrayBuffer();
+      const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)).slice(0,16),b=>b.toString(16).padStart(2,"0")).join("");
+      await sql("UPDATE wardrobe_items SET metadata=json_set(metadata,'$.layerDigest',?) WHERE owner=? AND id=?",digest,owner,row.id).run();
+      if(digest===hex)return reply(200,{id:row.id});
+    }
+    const existing=await sql("SELECT id FROM wardrobe_items WHERE owner=? AND json_extract(metadata,'$.layerDigest')=?",owner,hex).first();
+    if(existing)return reply(200,{id:existing.id});
+    const created=Date.now();
     for(const p of parts){const f=data.get(p);await env.BUCKET.put(key(newId,p),f.stream(),{httpMetadata:{contentType:f.type}})}
-    await sql("INSERT INTO wardrobe_items VALUES (?,?,?,?,?,?)",owner,newId,name.trim(),kind,created,metadata).run();
+    await sql("INSERT OR IGNORE INTO wardrobe_items VALUES (?,?,?,?,?,?)",owner,newId,name.trim(),kind,created,JSON.stringify({...JSON.parse(metadata),layerDigest:hex})).run();
     return reply(201,{id:newId});
   }
   return reply(405,{error:"Unsupported wardrobe request"});

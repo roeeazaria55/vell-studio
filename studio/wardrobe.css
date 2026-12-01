@@ -62,3 +62,5 @@
 #recoveryForm a{color:inherit}
 
 #garmentMedia #garmentPreview{width:auto;max-width:100%;margin-inline:auto}
+
+#tryLog{display:block;white-space:pre-line;font-size:13px}#tryImage{color:inherit}
