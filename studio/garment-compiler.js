@@ -103,7 +103,9 @@ const GarmentCompiler=(()=>{
     const response=await fetch('/api/garments/edit',{method:'POST',body:form});
     if(!response.ok){
       const failure=await response.json();
-      throw Error([failure.error,failure.requestId].filter(Boolean).join(' · '));
+      const status=failure.status?'OpenAI HTTP '+failure.status:null;
+      throw Error([failure.error,status,failure.code||failure.type,failure.param,failure.checkpoint,
+        failure.providerRequestId||failure.requestId||response.headers.get('X-Request-Id')].filter(Boolean).join(' · '));
     }
     const processed=await response.blob();
     const layer=await extract(processed,kind);

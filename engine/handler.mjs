@@ -1,5 +1,5 @@
 import {preview,studioTexture} from "./garments/preview.mjs";
-import {editGarment,reconcileLegacy} from "./garments/edit.mjs";
+import {editGarment,reconcileLegacy,compilerReadiness} from "./garments/edit.mjs";
 const DEFAULT_ORIGIN = "https://roeeazaria55.github.io";
 const WINDOW_MS = 60_000;
 
@@ -42,6 +42,7 @@ export function createHandler({sites = false, now, maxKeys} = {}) {
       if(url.pathname==="/preview" && env.DB && env.BUCKET) await reconcileLegacy(env).catch(()=>console.error("Legacy storage inspection unavailable"));
       return preview(request, trialOwner);
     }
+    if (sites&&url.pathname === "/api/garments/readiness") return compilerReadiness(request,env,trialOwner);
     if (url.pathname === "/api/garments/edit") {
       const requestId=crypto.randomUUID(), started=Date.now();
       try {

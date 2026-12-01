@@ -97,7 +97,7 @@ const Wardrobe=(()=>{
       img.src=URL.createObjectURL(item.compiled?.processed||item.source);
       listUrls.push(img.src);
       const name=document.createElement('span');
-      name.textContent=item.name;
+      name.textContent=item.name+(item.compiled?.quality==='fixture'?' · Test sample':'');
       select.append(img,name);
       select.onclick=()=>toggle(item.id);
       const edit=document.createElement('button');

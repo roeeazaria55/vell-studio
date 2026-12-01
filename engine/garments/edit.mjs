@@ -2,10 +2,6 @@
 const MODEL = "gpt-image-1.5";
 const TIMEOUT_MS = 180_000;
 const compilerKinds = new Set(["tank","shirt","sweatshirt"]);
-const prompts = {
-  product: "Edit the supplied photograph of a shirt or tank top into a transparent catalog cutout. Keep the actual fabric color, seams, drape, neckline, shape, print and logo. Use subtle realistic fabric volume. Remove the surroundings, person and hanger.",
-  "try-on": "Edit reference one, the full-length VELL character. Replace only the top with the exact shirt or tank top from reference two. Preserve the face, hair, pose, hands, anatomy, all other clothes, footwear, lighting, camera, margins and foot baseline. Preserve logos, color, cloth texture, neckline and seams. Return the whole character on transparent alpha."
-};
 const json = (status, data) => Response.json(data, {status, headers:{"Cache-Control":"no-store"}});
 
 // Reconcile from durable objects only; this function cannot call an image provider.
@@ -43,6 +39,45 @@ async function photoBytes(file){
   return matches[file.type]?data:null;
 }
 
+const safeField = value => typeof value==="string" && /^[a-z0-9_.[\]-]{1,120}$/i.test(value) ? value : null;
+const providerHeaders = (env, requestId) => ({
+  Authorization:"Bearer "+env.OPENAI_API_KEY,"X-Client-Request-Id":requestId
+});
+
+async function providerDiagnostics(response){
+  const body=await response.json().catch(()=>null);
+  return {status:response.status,code:safeField(body?.error?.code),type:safeField(body?.error?.type),
+    param:safeField(body?.error?.param),providerRequestId:safeField(response.headers.get("x-request-id"))};
+}
+
+export async function compilerReadiness(request,env,owner){
+  const token=request.headers.get("X-Vell-Readiness");
+  if(!owner&&(!env.VELL_READINESS_TOKEN||token!==env.VELL_READINESS_TOKEN))return json(401,{error:"sign_in_required"});
+  if(request.method!=="GET")return json(405,{error:"get_required"});
+  if(!env.OPENAI_API_KEY||!env.DB||!env.BUCKET)return json(503,{error:"sites_bindings_missing"});
+  const requestId=crypto.randomUUID();
+  try{
+    const [response,counts]=await Promise.all([
+      fetch("https://api.openai.com/v1/models/"+MODEL,{headers:providerHeaders(env,requestId),signal:AbortSignal.timeout(12_000),redirect:"error"}),
+      env.DB.prepare("SELECT SUM(operation='legacy') AS legacy, SUM(operation='compiler') AS compiler FROM garment_trial_calls").first(),
+      env.BUCKET.head("vell-compiler-readiness")
+    ]);
+    const diagnostics=response.ok?null:await providerDiagnostics(response);
+    const payload=response.ok?await response.json():null;
+    const modelAvailable=response.ok&&payload?.id===MODEL;
+    const result={model:MODEL,modelAvailable,openAIStatus:response.status,
+      providerRequestId:diagnostics?.providerRequestId||safeField(response.headers.get("x-request-id")),
+      ...(diagnostics?{code:diagnostics.code,type:diagnostics.type}:{}),
+      legacyReservations:counts.legacy||0,compilerReservations:counts.compiler||0,
+      paidTrialEnabled:env.VELL_ENABLE_PAID_EDITS==="approved"&&env.VELL_TRIAL_MODE==="single-test",requestId};
+    console.info("VELL compiler readiness",result);
+    return json(modelAvailable?200:503,result);
+  }catch(error){
+    console.error("VELL compiler readiness failed",{requestId,type:error?.name});
+    return json(503,{error:"readiness_check_failed",requestId});
+  }
+}
+
 export async function editGarment(request, env, userId, requestId = crypto.randomUUID(), referenceImage) {
   if (!userId) return json(401,{error:"sign_in_required"});
   if (request.method !== "POST") return json(405,{error:"post_required"});
@@ -53,32 +88,20 @@ export async function editGarment(request, env, userId, requestId = crypto.rando
   const length = Number(request.headers.get("Content-Length"));
   if (!length || length > 8*1024*1024) return json(413,{error:"image_size"});
   const form = await request.formData();
-  const stage = form.get("stage");
-  const category = form.get("category"), compile = stage === "compile";
-  if (!(compile ? compilerKinds.has(category) : Object.hasOwn(prompts,stage) && category === "tops") || form.get("consent") !== "yes")
+  const category=form.get("category");
+  if(form.get("stage")!=="compile" || !compilerKinds.has(category) || form.get("consent")!=="yes")
     return json(400,{error:"invalid_trial_input"});
+  if(form.get("modelId")!=="male")return json(400,{error:"unknown_character"});
   const photo=form.get("garment"), source=await photoBytes(photo);
   if(!source)return json(400,{error:"unsupported_photo"});
-  const files = [photo];
-  if (compile || stage === "try-on") {
-    const refs = /* studio-references */ {};
-    const id = form.get("modelId"), look = Number(form.get("lookIndex"));
-    const path = compile ? (id === "male" && "studio/assets/male/base.webp") : Object.hasOwn(refs,id) && Number.isInteger(look) && refs[id][look];
-    if (!path) return json(400,{error:"unknown_character"});
-    const bundled=referenceImage?.("/"+path);
-    const reference=bundled||await fetch(new URL(path,"https://roeeazaria55.github.io/vell-studio/"),{
-      signal:AbortSignal.timeout(12_000),redirect:"error"
-    }).then(response=>response.ok?response.arrayBuffer():null);
-    if(!reference)return json(503,{error:"reference_unavailable"});
-    files.unshift(new File([reference], "character.webp",{type:"image/webp"}));
-  }
+  const reference=referenceImage?.("/studio/assets/male/base.webp");
+  if(!reference)return json(503,{error:"reference_unavailable"});
+  const files=[new File([reference],"character.webp",{type:"image/webp"}),photo];
   const digest = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),
     b=>b.toString(16).padStart(2,"0")).join("");
   const hashes = await Promise.all(files.map(file=>file.arrayBuffer().then(digest)));
-  const prompt = compile
-    ? `Use image one as the exact pose and framing reference. Fit the ${category} in image two to that body in place, matching fabric, seams, print and color. Return the fitted garment along with the visible neck, arms and hands from image one. Include the garment sleeves and lowered hood if present. Keep the same frame and pixel registration as image one. Do not crop or recenter. Remove the head, trousers, shoes and scenery, including skin below the hem except for the hands. All pixels outside the dressed upper body must be transparent. The neck opening is centered at 50% width, around 16% frame height. Match the reference shoulders and waist. Preserve the visible neck, exposed arms, hands and shoulder shape exactly where the garment leaves them exposed.`
-    : prompts[stage];
-  const databaseStage = compile ? "try-on" : stage;
+  const prompt = `Use image one as the exact pose and framing reference. Fit the ${category} in image two to that body in place, matching fabric, seams, print and color. Return the fitted garment along with the visible neck, arms and hands from image one. Include the garment sleeves and lowered hood if present. Keep the same frame and pixel registration as image one. Do not crop or recenter. Remove the head, trousers, shoes and scenery, including skin below the hem except for the hands. All pixels outside the dressed upper body must be transparent. The neck opening is centered at 50% width, around 16% frame height. Match the reference shoulders and waist. Preserve the visible neck, exposed arms, hands and shoulder shape exactly where the garment leaves them exposed.`;
+  const databaseStage = "try-on";
   const key = await digest(new TextEncoder().encode(JSON.stringify([userId,MODEL,prompt,hashes])));
   const previous = await env.DB.prepare("SELECT * FROM garment_trial_calls WHERE user_id=? AND input_digest=? AND stage=?").bind(userId,key,databaseStage).first();
   if (previous) {
@@ -88,43 +111,45 @@ export async function editGarment(request, env, userId, requestId = crypto.rando
       if(object)return new Response(object.body,{headers:{"Content-Type":"image/png","Cache-Control":"no-store"}});
     }
     const running=["pending","processing"].includes(previous.state)&&Date.now()-previous.started_ms<=15*60_000;
-    return json(409,{error:running?"Your image is processing. Check again shortly.":"No saved result was found. The trial is paused. A new paid attempt requires approval."});
+    if(previous.failure_json)return json(502,{error:"OpenAI rejected the image edit",requestId,...JSON.parse(previous.failure_json)});
+    return json(409,{checkpoint:previous.checkpoint,providerRequestId:previous.provider_request_id,error:running?"Your image is processing. Check again shortly.":"No saved result was found. The trial is paused. A new paid attempt requires approval."});
   }
 
   // Single SQL statement serializes competing writers. The SQL trigger supplies the permanent ten-call ceiling.
   const started = Date.now();
-  const row = compile
-    ? await env.DB.prepare("INSERT OR IGNORE INTO garment_trial_calls(user_id,input_digest,stage,started_ms,operation) VALUES (?,?,?,?,'compiler') RETURNING id").bind(userId,key,databaseStage,started).first()
-    : await env.DB.prepare("INSERT OR IGNORE INTO garment_trial_calls(user_id,input_digest,stage,started_ms) SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM garment_trial_calls)<1 RETURNING id").bind(userId,key,databaseStage,started).first();
+  const row=await env.DB.prepare("INSERT OR IGNORE INTO garment_trial_calls(user_id,input_digest,stage,started_ms,operation) VALUES (?,?,?,?,'compiler') RETURNING id").bind(userId,key,databaseStage,started).first();
   if (!row) return json(429,{error:"single_test_used"});
   let checkpoint="saving_original", providerRequestId=null;
   const log=(level,fields)=>console[level]("VELL garment edit",{
-    requestId,reservation:row.id,stage,model:MODEL,checkpoint,ms:Date.now()-started,providerRequestId,...fields
+    requestId,reservation:row.id,stage:"compile",model:MODEL,checkpoint,ms:Date.now()-started,providerRequestId,...fields
   });
   log("info");
   try {
   const payload = new FormData();
   for (const file of files) payload.append("image[]",file);
-  for (const [field,value] of Object.entries({model:MODEL,prompt,n:"1",quality:"medium",input_fidelity:"high",background:"transparent",output_format:"png",size:stage==="product"?"1024x1024":"1024x1536"})) payload.set(field,value);
+  for (const [field,value] of Object.entries({model:MODEL,prompt,n:"1",quality:"medium",input_fidelity:"high",background:"transparent",output_format:"png",size:"1024x1536"})) payload.set(field,value);
   await env.BUCKET.put(key+"/original",source,{httpMetadata:{contentType:photo.type}});
   checkpoint="dispatch_attempted";
   await env.DB.prepare("UPDATE garment_trial_calls SET state='processing',checkpoint=? WHERE id=?").bind(checkpoint,row.id).run();
   log("info");
   const response = await fetch("https://api.openai.com/v1/images/edits",{
     method:"POST",redirect:"error",signal:AbortSignal.timeout(TIMEOUT_MS),
-    headers:{Authorization:"Bearer "+env.OPENAI_API_KEY,"X-Client-Request-Id":requestId},body:payload
+    headers:providerHeaders(env,requestId),body:payload
   });
   checkpoint="provider_http_"+response.status;
   providerRequestId=response.headers.get("x-request-id");
   await env.DB.prepare("UPDATE garment_trial_calls SET checkpoint=?,provider_request_id=? WHERE id=?").bind(checkpoint,providerRequestId,row.id).run();
   if(!response.ok){
-    const providerError=await response.json().catch(()=>null);
-    const candidate=providerError?.error?.code;
-    log("warn",{status:response.status,code:typeof candidate==="string"&&/^[a-z0-9_]{1,80}$/i.test(candidate)?candidate:null});
-    throw new Error("Provider rejected image edit");
+    const diagnostics=await providerDiagnostics(response);
+    log("warn",diagnostics);
+    await env.DB.prepare("UPDATE garment_trial_calls SET state='failed',finished_ms=?,failure_json=? WHERE id=?")
+      .bind(Date.now(),JSON.stringify(diagnostics),row.id).run();
+    return json(502,{error:"OpenAI rejected the image edit",requestId,...diagnostics});
   }
+  checkpoint="decoding_provider_image";
   const result = await response.json();
   const image = Uint8Array.from(atob(result.data[0].b64_json),c=>c.charCodeAt(0));
+  if(image[0]!==137||image[1]!==80||image[2]!==78||image[3]!==71)throw new Error("Provider output was not PNG");
   const resultKey = key+"/result.png";
   checkpoint="saving_result";
   await env.BUCKET.put(resultKey,image);
@@ -136,6 +161,12 @@ export async function editGarment(request, env, userId, requestId = crypto.rando
     log("error",{type:error?.name||"Error"});
     await env.DB.prepare("UPDATE garment_trial_calls SET state='failed',checkpoint=?,finished_ms=? WHERE id=? AND state!='completed'").bind(checkpoint,Date.now(),row.id).run()
       .catch(()=>log("error",{type:"checkpoint_write_failed"}));
-    return json(503,{error:"The image could not be completed. Check again to recover any saved image. No automatic retry will be sent.",requestId});
+    const errorByStep={
+      saving_original:"Sites could not save the original photo",
+      dispatch_attempted:error?.name==="TimeoutError"?"OpenAI did not respond within 180 seconds":"The connection to OpenAI ended before a response",
+      decoding_provider_image:"OpenAI returned a response without a valid PNG",
+      saving_result:"Sites could not finish saving the processed image"
+    };
+    return json(503,{error:errorByStep[checkpoint]||"Sites could not record the provider response",checkpoint,providerRequestId,requestId});
   }
 }
