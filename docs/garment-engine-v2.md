@@ -21,3 +21,10 @@ Use one real example per profile. Select a plain crew-neck T-shirt, a textured p
 Keep a manifest with the input image key, profile, immutable prompt and model version, provider request ID, processing time, usage and actual cost where exposed, raw output key, layer key, quality decision and failure reason. Keep failed cases and render them again from the stored result when possible. No request is queued or dispatched by this lab.
 
 Before running a paid case, show the input, model, prompt and requested cost ceiling to the owner. A future paid worker must reject requests that lack a case-specific approval or exceed the remaining budget and atomically record a reservation before dispatch. The legacy one-call trial remains independent. The planning helper records a per-case budget and an unset case-specific approval field. It does not reserve funds or authorize the legacy dispatcher.
+
+
+## VELL 4.1 controlled experiment
+
+The owner-only experiment route stages cropped inputs in R2 and records cases in D1. A case ID is derived from the source bytes. Its first profile is retained on duplicate staging. Dispatch requires the independent VELL_EXPERIMENT_DISPATCH approval switch, a configured VELL_EXPERIMENT_BUDGET_CENTS balance, a VELL_EXPERIMENT_CASE_CENTS reservation and explicit confirmation for that case. The quota transaction limits the whole experiment to five reserved dispatches and caps the sum of reservations. Provider errors and ambiguous responses retain their reservations. The configured cents are operator-supplied ceilings for reservation accounting. Provider billing is not returned by the image-edit endpoint.
+
+The raw result is written before a successful dispatch response. The lab can reopen a case from R2 without dispatching again. Reviews store the processed layer and comparison render with registration and decision metadata. Owners may send a visually reviewed garment to the existing wardrobe after composition succeeds for all three trousers. Independent jacket layering remains unvalidated.

@@ -5,12 +5,23 @@
 <title>VELL · Garment Quality Lab</title>
 <link rel="stylesheet" href="/studio/quality-lab.css">
 <script defer src="/studio/garment-compiler.js"></script>
+<script defer src="/studio/garment-engine.js"></script>
 <script defer src="/studio/quality-lab.js"></script>
 <script defer src="/studio/quality-plan.js"></script>
 <main>
   <a href="/preview">Back to VELL</a>
   <h1>Garment Quality Lab</h1>
   <p>Private review of the France jersey recovered from storage. Reprocessing runs in this browser.</p>
+  <details open><summary>Experiment cases</summary>
+    <p id="experimentStatus" role="status"></p>
+    <label>Source image <input id="labUpload" type="file" accept="image/jpeg,image/png,image/webp"></label>
+    <img id="cropPreview" alt="Source crop preview" hidden>
+    <div id="cropControls" hidden></div>
+    <button id="stageCase" type="button" disabled>Crop and stage source</button>
+    <label>Stored case <select id="caseSelect"><option value="">France jersey benchmark</option></select></label>
+    <label id="paidApproval" hidden><input id="approveCase" type="checkbox"> Approve one paid edit at the displayed ceiling</label>
+    <button id="dispatchCase" type="button" disabled>Run paid edit</button>
+  </details>
   <form>
     <label>Profile <select id="profile"></select></label>
     <label>Trousers <select id="trousers"></select></label>
@@ -18,6 +29,14 @@
   </form>
   <p id="labStatus" role="status"></p>
   <div id="plates"></div>
+  <section id="qualityReview" hidden>
+    <label>Review notes <textarea id="reviewNotes"></textarea></label>
+    <label><input id="visualApproval" type="checkbox"> I inspected this garment on the selected trousers</label>
+    <label>Wardrobe name <input id="wardrobeName" maxlength="80"></label>
+    <button id="saveWardrobe" type="button">Validate all trousers and save to wardrobe</button>
+    <button id="rejectReview" type="button">Record quality failure</button>
+    <p id="reviewStatus" role="status"></p>
+  </section>
   <details open><summary>Registration measurements</summary><pre id="diagnostics"></pre></details>
   <details><summary>Five-garment experiment plan</summary>
     <form id="experimentPlan"><label>Total ceiling (USD) <input name="budget" type="number" min="0" step=".01" value="0"></label><button>Prepare manifest</button></form>

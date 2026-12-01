@@ -233,3 +233,99 @@ export async function editGarment(request, env, userId, requestId = crypto.rando
     return json(503,{error:errorByStep[checkpoint]||"Sites could not record the provider response",checkpoint,providerRequestId,requestId});
   }
 }
+
+const experimentProfiles={tee:"crew-neck T-shirt",polo:"polo",tank:"tank top",hoodie:"hoodie",jacket:"jacket"};
+const experimentConfirmation="I approve one paid image edit";
+function experimentPricing(env){
+  const budget=Number(env.VELL_EXPERIMENT_BUDGET_CENTS),ceiling=Number(env.VELL_EXPERIMENT_CASE_CENTS);
+  const enabled=env.VELL_EXPERIMENT_DISPATCH==="approved"&&Boolean(env.OPENAI_API_KEY)&&
+    Number.isSafeInteger(budget)&&Number.isSafeInteger(ceiling)&&ceiling>0&&budget>=ceiling;
+  return {enabled,budget:enabled?budget:0,ceiling:enabled?ceiling:0};
+}
+
+export async function qualityExperiment(request,env,owner,texture){
+  if(!owner)return json(403,{error:"Owner sign-in is required"});
+  const url=new URL(request.url),action=url.searchParams.get("action"),id=url.searchParams.get("id");
+  if(request.method!=="GET"&&request.headers.get("Origin")!==url.origin)return json(403,{error:"Origin denied"});
+  const query=(sql,...values)=>env.DB.prepare(sql).bind(...values);
+  const pricing=experimentPricing(env);
+  const prefix=key=>"quality/"+encodeURIComponent(owner)+"/"+key+"/";
+  if(request.method==="GET"&&!id){
+    const rows=await query("SELECT * FROM quality_experiment WHERE owner=? ORDER BY created DESC",owner).all();
+    return json(200,{cases:rows.results,pricing});
+  }
+  if(request.method==="POST"&&action==="stage"){
+    const length=Number(request.headers.get("content-length"));
+    if(!length||length>8*1024*1024)return json(413,{error:"Source image is too large"});
+    const data=await request.formData(),profile=data.get("profile"),file=data.get("garment");
+    if(!Object.hasOwn(experimentProfiles,profile))return json(400,{error:"Unknown profile"});
+    const bytes=await photoBytes(file);
+    if(!bytes)return json(400,{error:"Expected a PNG, WebP or JPEG"});
+    const hash=await crypto.subtle.digest("SHA-256",bytes);
+    const key=Array.from(new Uint8Array(hash),byte=>byte.toString(16).padStart(2,"0")).join("");
+    await env.BUCKET.put(prefix(key)+"original",bytes,{httpMetadata:{contentType:file.type}});
+    await query("INSERT OR IGNORE INTO quality_experiment(owner,id,profile,mime,created) VALUES (?,?,?,?,?)",owner,key,profile,file.type,Date.now()).run();
+    return json(200,{id:key});
+  }
+  if(!/^[a-f0-9]{64}$/.test(id||""))return json(400,{error:"Invalid experiment case"});
+  const row=await query("SELECT * FROM quality_experiment WHERE owner=? AND id=?",owner,id).first();
+  if(!row)return json(404,{error:"Experiment case not found"});
+  const key=prefix(id);
+  if(request.method==="GET"&&["original","result","layer","comparison"].includes(action)){
+    const object=await env.BUCKET.get(key+action);
+    if(!object)return json(404,{error:"Image not stored"});
+    return new Response(object.body,{headers:{"Content-Type":action==="original"?row.mime:"image/png","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
+  }
+  if(request.method!=="POST")return json(405,{error:"Unsupported method"});
+  if(action==="review"){
+    const length=Number(request.headers.get("content-length"));
+    if(!length||length>20*1024*1024)return json(413,{error:"Review is too large"});
+    if(!await env.BUCKET.head(key+"result"))return json(409,{error:"Raw result is not stored"});
+    const form=await request.formData(),report=form.get("report");
+    if(typeof report!=="string"||report.length>10000)return json(400,{error:"Invalid review"});
+    let review;
+    try{review=JSON.parse(report)}catch{return json(400,{error:"Invalid review"})}
+    if(!review||!["passed","failed"].includes(review.decision))return json(400,{error:"Invalid quality decision"});
+    if(review.decision==="passed"){
+      for(const part of ["layer","comparison"]){
+        const blob=form.get(part);
+        if(!blob||blob.type!=="image/png"||!await photoBytes(blob))return json(400,{error:"Missing quality evidence"});
+        await env.BUCKET.put(key+part,blob.stream());
+      }
+    }
+    await query("UPDATE quality_experiment SET review_json=? WHERE owner=? AND id=?",report,owner,id).run();
+    return json(200,{saved:true});
+  }
+  if(action!=="dispatch")return json(405,{error:"Unsupported operation"});
+  if(!pricing.enabled)return json(423,{error:"Paid experiment is locked"});
+  const approval=await request.json();
+  if(approval?.confirmation!==experimentConfirmation||approval.ceilingCents!==pricing.ceiling)
+    return json(400,{error:"Explicit approval of the current case ceiling is required"});
+  const source=await env.BUCKET.get(key+"original"),ref=texture?.("/studio/assets/male/base.webp");
+  if(!source||!ref)return json(409,{error:"Source image or pose reference is unavailable"});
+  const prompt="Fit the "+experimentProfiles[row.profile]+" from image two onto the exact pose shown in image one. Preserve the garment cut, texture, logos and seams. Return only the aligned upper body with visible neck, arms and hands, on transparent alpha. Exclude the head, trousers, shoes and scenery. Keep the original camera and full canvas registration.";
+  const started=Date.now();
+  // Reserve before the network call. A failed or ambiguous dispatch consumes the reservation.
+  const reserved=await query(`UPDATE quality_experiment SET reserved=?,ceiling_cents=?,model=?,prompt=?
+    WHERE owner=? AND id=? AND reserved IS NULL AND
+    (SELECT COUNT(*) FROM quality_experiment WHERE reserved IS NOT NULL)<5 AND
+    (SELECT COALESCE(SUM(ceiling_cents),0) FROM quality_experiment WHERE reserved IS NOT NULL)+?<=?
+    RETURNING id`,started,pricing.ceiling,MODEL,prompt,owner,id,pricing.ceiling,pricing.budget).first();
+  if(!reserved)return json(409,{error:"Case already dispatched or experiment budget exhausted"});
+  const body=new FormData(),requestId=crypto.randomUUID();
+  body.append("image[]",new File([ref],"reference.webp",{type:"image/webp"}));
+  body.append("image[]",new File([await source.arrayBuffer()],"garment",{type:row.mime}));
+  for(const [name,value] of Object.entries({model:MODEL,prompt,n:"1",quality:"medium",input_fidelity:"high",background:"transparent",output_format:"png",size:"1024x1536"}))body.set(name,value);
+  try{
+    const {response,body:result}=await providerFetch("/v1/images/edits",{method:"POST",headers:providerHeaders(env,requestId),body},TIMEOUT_MS);
+    if(!response.ok)throw Error("Provider HTTP "+response.status);
+    const png=Uint8Array.from(atob(result.data[0].b64_json),c=>c.charCodeAt(0));
+    if(png[0]!==137||png[1]!==80||png[2]!==78||png[3]!==71)throw Error("Provider output was not PNG");
+    await env.BUCKET.put(key+"result",png);
+    await query("UPDATE quality_experiment SET completed=?,provider_id=?,usage_json=?,failure=NULL WHERE owner=? AND id=?",Date.now(),response.headers.get("x-request-id"),JSON.stringify(result.usage||null),owner,id).run();
+    return json(200,{stored:true});
+  }catch(error){
+    await query("UPDATE quality_experiment SET completed=?,failure=? WHERE owner=? AND id=?",Date.now(),safeTransportError(error,env),owner,id).run();
+    return json(502,{error:"Dispatch failed. Automatic retries are disabled."});
+  }
+}

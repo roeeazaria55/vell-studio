@@ -2,7 +2,7 @@
 const lab=id=>document.getElementById(id);
 const profile=lab('profile'),trousers=lab('trousers'),plates=lab('plates');
 const retained=[];
-let loaded;
+let loaded,reviewed,upload,uploadUrl,pricing={enabled:false},caseRows=[];
 for(const [id,p] of Object.entries(GarmentCompiler.profiles))profile.add(new Option(p.name+' · '+p.status,id));
 for(const [id,name] of Object.entries(GarmentCompiler.bottoms))trousers.add(new Option(name,id));
 profile.value='polo';
@@ -32,9 +32,18 @@ async function run(event){
   event?.preventDefault();
   const button=document.querySelector('main > form button');
   if(button.disabled)return;
+  const inputs=[profile,trousers,lab('caseSelect'),lab('stageCase'),lab('dispatchCase')];
+  inputs.forEach(input=>input.disabled=true);
   button.disabled=true;lab('labStatus').textContent='Loading and registering…';
   try{
-    loaded||=await Promise.all([GarmentCompiler.storedImage('original'),GarmentCompiler.storedImage('result')]);
+    reviewed=null;lab('qualityReview').hidden=true;lab('visualApproval').checked=false;
+    const id=lab('caseSelect').value;
+    if(id){
+      const source=await experiment('original',id).then(r=>r.blob());
+      panel('Staged source',source);
+      const raw=await experiment('result',id).then(r=>r.blob());
+      loaded=[source,raw];
+    }else loaded=await Promise.all([GarmentCompiler.storedImage('original'),GarmentCompiler.storedImage('result')]);
     const [source,raw]=loaded,selected=GarmentCompiler.profiles[profile.value];
     const [legacy,next]=await Promise.all([GarmentCompiler.processStored(raw,'shirt'),GarmentCompiler.processStored(raw,selected.kind,profile.value)]);
     const [before,after,guide]=await Promise.all([GarmentCompiler.compose(legacy,trousers.value),GarmentCompiler.compose(next,trousers.value),overlay(next)]);
@@ -42,10 +51,127 @@ async function run(event){
     panel('Source garment',source);panel('Raw OpenAI output',raw);
     panel('Processed layer',next.blob);panel('Registration landmarks and occlusion outline',guide);
     panel('Before · legacy registration',before);panel('After · profiled registration',after);
+    reviewed={source,next,after,id,profile:profile.value,trousers:trousers.value};
+    lab('qualityReview').hidden=false;
     lab('diagnostics').textContent=JSON.stringify(next.registration,null,2);
     lab('labStatus').textContent='Preview ready. Open a panel to inspect its full resolution.';
-  }catch(error){lab('labStatus').textContent=error.message}
-  finally{button.disabled=false}
+  }catch(error){lab('labStatus').textContent=error.message;lab('qualityReview').hidden=!lab('caseSelect').value}
+  finally{button.disabled=false;inputs.forEach(input=>input.disabled=false);lab('stageCase').disabled=!upload;updateApproval()}
 }
-document.querySelector('form').addEventListener('submit',run);
+document.querySelector('main > form').addEventListener('submit',event=>{
+  retained.splice(0).forEach(url=>URL.revokeObjectURL(url));plates.replaceChildren();run(event);
+});
+
+async function experiment(action='',id='',options={}){
+  const response=await fetch('/api/garments/experiment?'+new URLSearchParams({action,id}),options);
+  if(!response.ok)throw Error((await response.json().catch(()=>null))?.error||'Experiment request failed');
+  return response;
+}
+async function listCases(){
+  const result=await (await experiment()).json();
+  pricing=result.pricing;caseRows=result.cases;
+  const select=lab('caseSelect'),selected=select.value;
+  select.replaceChildren(new Option('France jersey benchmark',''));
+  for(const row of caseRows){
+    const state=row.failure?'Failed':row.completed?'Raw stored':row.reserved?'Reserved':'Staged';
+    select.add(new Option(row.profile+' · '+state+' · '+row.id.slice(0,8),row.id));
+  }
+  select.value=selected;
+  lab('experimentStatus').textContent=pricing.enabled?
+    'Reserved ceiling per call: $'+(pricing.ceiling/100).toFixed(2)+' USD. Actual provider billing is unavailable here.':
+    'Paid experiment locked. You can stage sources and reprocess stored results.';
+  updateApproval();
+}
+function updateApproval(){
+  const row=caseRows.find(row=>row.id===lab('caseSelect').value);
+  const allowed=pricing.enabled&&row&&!row.reserved;
+  lab('paidApproval').hidden=!allowed;
+  lab('dispatchCase').disabled=!allowed||!lab('approveCase').checked;
+  if(row?.failure)lab('experimentStatus').textContent='Case failed · '+row.failure;
+}
+const edges=['top','right','bottom','left'].map(edge=>{
+  const label=document.createElement('label');label.textContent=edge+' crop ';
+  const input=document.createElement('input');input.type='range';input.min=0;input.max=40;input.value=0;
+  label.append(input);lab('cropControls').append(label);
+  input.oninput=()=>{lab('cropPreview').style.clipPath='inset('+edges.map(c=>c.value+'%').join(' ')+')'};
+  return input;
+});
+lab('labUpload').onchange=()=>{
+  if(uploadUrl)URL.revokeObjectURL(uploadUrl);
+  upload=lab('labUpload').files[0];
+  edges.forEach(input=>{input.value=0});
+  lab('cropPreview').style.clipPath='';
+  lab('cropPreview').hidden=lab('cropControls').hidden=!upload;
+  lab('stageCase').disabled=!upload;
+  if(upload){uploadUrl=URL.createObjectURL(upload);lab('cropPreview').src=uploadUrl}
+};
+lab('stageCase').onclick=async()=>{
+  lab('stageCase').disabled=true;
+  try{
+    const bitmap=await createImageBitmap(upload);
+    const [top,right,bottom,left]=edges.map(input=>Number(input.value)/100);
+    const w=Math.floor(bitmap.width*(1-left-right)),h=Math.floor(bitmap.height*(1-top-bottom));
+    if(w<32||h<32){bitmap.close();throw Error('Crop is too small')}
+    const canvas=document.createElement('canvas'),scale=Math.min(1,2048/Math.max(w,h));
+    canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
+    canvas.getContext('2d').drawImage(bitmap,bitmap.width*left,bitmap.height*top,w,h,0,0,canvas.width,canvas.height);
+    bitmap.close();
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.93));
+    const data=new FormData();data.set('garment',blob,'cropped.jpg');data.set('profile',profile.value);
+    const {id}=await (await experiment('stage','',{method:'POST',body:data})).json();
+    await listCases();lab('caseSelect').value=id;lab('caseSelect').dispatchEvent(new Event('change'));
+  }catch(error){lab('experimentStatus').textContent=error.message}
+  finally{lab('stageCase').disabled=!upload}
+};
+lab('caseSelect').onchange=()=>{
+  lab('approveCase').checked=false;updateApproval();
+  const row=caseRows.find(row=>row.id===lab('caseSelect').value);
+  if(row)profile.value=row.profile;
+  retained.splice(0).forEach(url=>URL.revokeObjectURL(url));plates.replaceChildren();run();
+};
+lab('approveCase').onchange=updateApproval;
+lab('dispatchCase').onclick=async()=>{
+  if(lab('dispatchCase').disabled)return;
+  const id=lab('caseSelect').value,ceiling=pricing.ceiling;
+  if(!confirm('Authorize one image edit with a $'+(ceiling/100).toFixed(2)+' USD reservation?'))return;
+  lab('approveCase').checked=false;lab('dispatchCase').disabled=true;
+  lab('experimentStatus').textContent='Waiting for the provider and raw storage…';
+  try{
+    await experiment('dispatch',id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirmation:'I approve one paid image edit',ceilingCents:ceiling})});
+    await listCases();lab('caseSelect').dispatchEvent(new Event('change'));
+  }catch(error){lab('experimentStatus').textContent=error.message}
+};
+async function saveReview(decision){
+  const current=reviewed,id=decision==='passed'?current?.id:lab('caseSelect').value;
+  if(decision==='passed'&&(!current||!lab('visualApproval').checked))throw Error('Inspect the render and confirm the visual review first');
+  if(decision==='passed'&&(current.profile!==profile.value||current.trousers!==trousers.value))throw Error('Reprocess after changing profile or trousers');
+  if(decision==='passed'&&current.profile==='jacket')throw Error('Jacket layering remains experimental and is unavailable in the wardrobe');
+  const start=performance.now(),body=new FormData(),notes=lab('reviewNotes').value.trim();
+  if(decision==='failed'&&!notes)throw Error('Enter the reason for the quality failure');
+  if(decision==='failed'&&!id)throw Error('Select an experiment case to record its failure');
+  const name=lab('wardrobeName').value.trim();
+  if(decision==='passed'&&!name)throw Error('Enter a wardrobe name');
+  if(decision==='passed'){
+    for(const trousers of Object.keys(GarmentCompiler.bottoms)){
+      const proof=await createImageBitmap(await GarmentCompiler.compose(current.next,trousers));
+      const valid=proof.width===1360&&proof.height===2048;proof.close();
+      if(!valid)throw Error('Composition failed for '+trousers);
+    }
+    body.set('layer',current.next.blob,'layer.png');body.set('comparison',current.after,'comparison.png');
+  }
+  body.set('report',JSON.stringify({decision,notes,profile:current?.profile,registration:current?.next.registration,trousers:current?.trousers,validationMs:Math.round(performance.now()-start)}));
+  if(id)await experiment('review',id,{method:'POST',body});
+  if(decision==='passed'){
+    await GarmentEngine.save({name,source:current.source,compiled:current.next});
+  }
+}
+for(const [id,decision] of [['saveWardrobe','passed'],['rejectReview','failed']]){
+  lab(id).onclick=async()=>{
+    lab('saveWardrobe').disabled=lab('rejectReview').disabled=true;
+    try{await saveReview(decision);lab('reviewStatus').textContent=decision==='passed'?'Saved to your wardrobe. Open VELL and try it on.':'Failure recorded.'}
+    catch(error){lab('reviewStatus').textContent=error.message}
+    finally{lab('saveWardrobe').disabled=lab('rejectReview').disabled=false}
+  };
+}
+listCases().catch(error=>{lab('experimentStatus').textContent=error.message});
 run();

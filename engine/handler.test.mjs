@@ -145,3 +145,12 @@ test("quality lab requires a Sites owner session",async()=>{
   const other=await sites(new Request(url,{headers:{"oai-authenticated-user-id":"another","oai-authenticated-user-email":"other@example.test"}}),env);
   assert.equal(other.status,403);
 });
+
+test("experiment dispatch remains locked and does not touch the provider",async()=>{
+  const {qualityExperiment}=await import("./garments/edit.mjs");
+  const id="b".repeat(64),url="https://engine.example/api/garments/experiment?action=dispatch&id="+id;
+  const request=()=>new Request(url,{method:"POST",headers:{Origin:"https://engine.example"}});
+  const env={DB:{prepare:()=>({bind:()=>({first:()=>({id})})})}};
+  assert.equal((await qualityExperiment(request(),env,null)).status,403);
+  assert.equal((await qualityExperiment(request(),env,"owner")).status,423);
+});
