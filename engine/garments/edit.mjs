@@ -246,6 +246,28 @@ async function experimentPricing(env,owner,query){
     budget:firstTrialBudget,ceiling:firstTrialCeiling,callLimit:3,totalLimit:5,profiles:[...firstTrialProfiles]};
 }
 
+async function buildExperimentMultipart(env,row,sourceKey,texture){
+  const source=await env.BUCKET.get(sourceKey),ref=texture?.("/studio/assets/male/base.webp");
+  if(!source||!ref)throw Error("Source image or pose reference is unavailable");
+  const suffix={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"}[row.mime];
+  if(!suffix)throw Error("The source image format is unsupported");
+  const garment=new File([await source.arrayBuffer()],"garment."+suffix,{type:row.mime});
+  const reference=new File([ref],"reference.webp",{type:"image/webp"});
+  if(!await photoBytes(garment)||!await photoBytes(reference))throw Error("Image bytes do not match the declared formats");
+  const prompt="Fit the "+experimentProfiles[row.profile]+" from image two onto the exact pose shown in image one. Preserve the garment cut, texture, logos and seams. Return only the aligned upper body with visible neck, arms and hands, on transparent alpha. Exclude the head, trousers, shoes and scenery. Keep the original camera and full canvas registration.";
+  const fields={model:MODEL,prompt,n:"1",quality:"medium",input_fidelity:"high",background:"transparent",output_format:"png",size:"1024x1536"};
+  const body=new FormData();
+  for(const file of [reference,garment])body.append("image[]",file);
+  for(const [name,value] of Object.entries(fields))body.set(name,value);
+  return {body,fields};
+}
+
+function definitiveRetry(row){
+  if(!row.first_trial||!row.reserved||!row.completed||row.retry_of||row.failure!=="Provider HTTP 400")return false;
+  const details=JSON.parse(row.dispatch_json||"null");
+  return !details||(details.phase==="provider_response"&&details.status===400);
+}
+
 export async function qualityExperiment(request,env,owner,texture){
   if(!owner)return json(403,{error:"Owner sign-in is required"});
   const url=new URL(request.url),action=url.searchParams.get("action"),id=url.searchParams.get("id");
@@ -286,19 +308,44 @@ export async function qualityExperiment(request,env,owner,texture){
   if(!/^[a-f0-9]{64}$/.test(id||""))return json(400,{error:"Invalid experiment case"});
   const row=await query("SELECT * FROM quality_experiment WHERE owner=? AND id=?",owner,id).first();
   if(!row)return json(404,{error:"Experiment case not found"});
-  const key=prefix(id);
+  const key=prefix(id),sourceKey=prefix(row.retry_of||id)+"original";
+  if(request.method==="GET"&&action==="preflight"){
+    try{
+      const {body,fields}=await buildExperimentMultipart(env,row,sourceKey,texture);
+      const envelope=new Request("https://api.openai.com/v1/images/edits",{method:"POST",body});
+      const contentType=envelope.headers.get("content-type");
+      if(!/^multipart\/form-data; boundary=/.test(contentType))throw Error("Missing multipart boundary");
+      const decoded=await envelope.formData(),files=decoded.getAll("image[]"),original=body.getAll("image[]");
+      if(files.length!==2||Object.entries(fields).some(([name,value])=>decoded.get(name)!==value))throw Error("Multipart validation failed");
+      for(const [index,file] of files.entries()){
+        if(!(file instanceof File)||file.name!==original[index].name||file.type!==original[index].type||file.size!==original[index].size||!await photoBytes(file))throw Error("Multipart image validation failed");
+      }
+      return json(200,{validated:true,dispatched:false,contentType,images:files.map(file=>({name:file.name,type:file.type,size:file.size})),fields});
+    }catch(error){return json(422,{error:safeTransportError(error,env)})}
+  }
+  if(request.method==="POST"&&action==="prepare-retry"){
+    const eligibility=await quota();
+    if(!definitiveRetry(row)||!eligibility.remaining||await env.BUCKET.head(key+"result"))return json(409,{error:"This case cannot be retried"});
+    if(!await env.BUCKET.head(sourceKey))return json(409,{error:"The original garment is no longer available"});
+    const child=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode("explicit-retry:"+id))),x=>x.toString(16).padStart(2,"0")).join("");
+    await query("INSERT OR IGNORE INTO quality_experiment(owner,id,profile,mime,created,retry_of) VALUES (?,?,?,?,?,?)",owner,child,row.profile,row.mime,Date.now(),id).run();
+    return json(200,{id:child});
+  }
   if(request.method==="GET"&&action==="status"){
     const rawReady=Boolean(await env.BUCKET.head(key+"result"));
     const uncertain=Boolean(row.reserved&&!row.completed&&Date.now()-row.reserved>240000);
     const review=JSON.parse(row.review_json||"null");
     const state=rawReady?(review?.decision==="passed"?"Completed":"Result ready"):
       row.failure||row.completed||uncertain?"Failed":row.reserved?"Processing":"Awaiting approval";
-    return json(200,{id,profile:row.profile,state,rawReady,uncertain,reserved:Boolean(row.reserved),
+    const budget=await quota();
+    const retry=definitiveRetry(row)&&!rawReady?await query("SELECT reserved FROM quality_experiment WHERE owner=? AND retry_of=?",owner,id).first():null;
+    const canRetry=definitiveRetry(row)&&!rawReady&&budget.remaining>0&&!retry?.reserved&&Boolean(await env.BUCKET.head(sourceKey));
+    return json(200,{id,profile:row.profile,state,rawReady,uncertain,canRetry,retryPending:Boolean(row.retry_of&&!row.reserved),reserved:Boolean(row.reserved),
       failure:row.failure||(uncertain?"The provider result is unconfirmed. No additional call will be sent.":null),
-      diagnostics:JSON.parse(row.dispatch_json||"null"),quota:await quota()});
+      diagnostics:JSON.parse(row.dispatch_json||"null"),quota:budget});
   }
   if(request.method==="GET"&&["original","result","layer","comparison"].includes(action)){
-    const object=await env.BUCKET.get(key+action);
+    const object=await env.BUCKET.get(action==="original"?sourceKey:key+action);
     if(!object)return json(404,{error:"Image not stored"});
     return new Response(object.body,{headers:{"Content-Type":action==="original"?row.mime:"image/png","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
   }
@@ -329,14 +376,14 @@ export async function qualityExperiment(request,env,owner,texture){
   const approval=await request.json();
   if(approval?.confirmation!==experimentConfirmation||approval.ceilingCents!==pricing.ceiling)
     return json(400,{error:"Explicit approval of the current case ceiling is required"});
-  const source=await env.BUCKET.get(key+"original"),ref=texture?.("/studio/assets/male/base.webp");
-  if(!source||!ref)return json(409,{error:"Source image or pose reference is unavailable"});
-  const suffix={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"}[row.mime];
-  if(!suffix)return json(400,{error:"The source image format is unsupported"});
-  const bytes=await source.arrayBuffer();
-  const garment=new File([bytes],"garment."+suffix,{type:row.mime});
-  if(!await photoBytes(garment))return json(400,{error:"The saved source does not match its image format"});
-  const prompt="Fit the "+experimentProfiles[row.profile]+" from image two onto the exact pose shown in image one. Preserve the garment cut, texture, logos and seams. Return only the aligned upper body with visible neck, arms and hands, on transparent alpha. Exclude the head, trousers, shoes and scenery. Keep the original camera and full canvas registration.";
+  if(row.retry_of){
+    const previous=await query("SELECT * FROM quality_experiment WHERE owner=? AND id=?",owner,row.retry_of).first();
+    if(!previous||!definitiveRetry(previous)||await env.BUCKET.head(prefix(row.retry_of)+"result"))return json(409,{error:"The original attempt is not eligible for retry"});
+  }
+  let payload;
+  try{payload=await buildExperimentMultipart(env,row,sourceKey,texture)}
+  catch(error){return json(422,{error:safeTransportError(error,env)})}
+  const {body,fields}=payload;
   const started=Date.now();
   // Reserve before the network call. A failed or ambiguous dispatch consumes the reservation.
   const reserved=await query(`UPDATE OR IGNORE quality_experiment SET reserved=?,ceiling_cents=?,model=?,prompt=?,first_trial=1
@@ -345,12 +392,9 @@ export async function qualityExperiment(request,env,owner,texture){
     (SELECT COUNT(*) FROM quality_experiment WHERE first_trial=1 AND reserved IS NOT NULL)<3 AND
     EXISTS(SELECT 1 FROM first_garment_trial WHERE owner=? AND budget_cents=?) AND
     (SELECT COALESCE(SUM(ceiling_cents),0) FROM quality_experiment WHERE first_trial=1 AND reserved IS NOT NULL)+?<=?
-    RETURNING id`,started,pricing.ceiling,MODEL,prompt,owner,id,owner,pricing.budget,pricing.ceiling,pricing.budget).first();
+    RETURNING id`,started,pricing.ceiling,MODEL,fields.prompt,owner,id,owner,pricing.budget,pricing.ceiling,pricing.budget).first();
   if(!reserved)return json(409,{error:"Case or profile already dispatched, or experiment quota exhausted"});
-  const body=new FormData(),requestId=crypto.randomUUID();
-  body.append("image[]",new File([ref],"reference.webp",{type:"image/webp"}));
-  body.append("image[]",garment);
-  for(const [name,value] of Object.entries({model:MODEL,prompt,n:"1",quality:"medium",input_fidelity:"high",background:"transparent",output_format:"png",size:"1024x1536"}))body.set(name,value);
+  const requestId=crypto.randomUUID();
   let phase="provider_dispatch",diagnostics={clientRequestId:requestId};
   try{
     const {response,body:result}=await providerFetch("/v1/images/edits",{method:"POST",headers:providerHeaders(env,requestId),body},TIMEOUT_MS);

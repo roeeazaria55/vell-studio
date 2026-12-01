@@ -8,7 +8,7 @@ const Wardrobe=(()=>{
   let listUrls=[],readVersion=0,editorVersion=0,mediaVersion=0;
   let itemId,photo,previewUrl,stream,busy=false,decoding=false,confirmDelete=false;
 
-  let scanDraft,scanCandidate;
+  let scanDraft,scanCandidate,retryCase;
   const ownerScan=()=>document.documentElement.dataset.trial==='owner';
 
   function showLooks(){setMode(false)}
@@ -262,6 +262,7 @@ const Wardrobe=(()=>{
     busy=active;
     form.setAttribute('aria-busy',String(active));
     byId('retryStoredScan').disabled=active;
+    byId('retryPaidScan').disabled=active;
     byId('checkScanStatus').disabled=active;
     for(const id of ['saveGarment','deleteGarment','closeGarment','openGarmentCamera',
       'pickGarmentGallery','nativeGarmentCamera','takeGarmentPhoto','garmentName','garmentCategory','garmentKind']){
@@ -279,7 +280,8 @@ const Wardrobe=(()=>{
     byId('garmentCrop').open=false;
     itemId=null;
     photo=null;
-    scanDraft=null;
+    scanDraft=null;retryCase=null;
+    byId('retryPaidScan').hidden=true;
     byId('retryStoredScan').hidden=true;
     byId('checkScanStatus').hidden=!ownerScan();
     byId('scanQuota').hidden=true;
@@ -338,7 +340,7 @@ const Wardrobe=(()=>{
       byId('garmentMedia').hidden=false;
       byId('openGarmentCamera').textContent='Retake photo';
       if(replace){
-        photo=source;scanDraft=null;byId('retryStoredScan').hidden=true;
+        photo=source;scanDraft=null;retryCase=null;byId('retryPaidScan').hidden=true;byId('retryStoredScan').hidden=true;
         resetCrop();byId('garmentCrop').hidden=false;
         const filename=(source.name||'').toLowerCase();
         if(/hoodie|hooded|sweatshirt/.test(filename))byId('garmentKind').value='sweatshirt';
@@ -418,6 +420,8 @@ const Wardrobe=(()=>{
     const state=await (await checked(await scanRequest('status',id))).json();
     showQuota(state.quota);
     byId('retryStoredScan').hidden=!state.rawReady;
+    retryCase=state.canRetry||state.retryPending?state:null;
+    byId('retryPaidScan').hidden=!retryCase;
     message([state.state,state.failure,state.diagnostics?.message,state.diagnostics?.providerRequestId].filter(Boolean).join(' · '));
     return state;
   }
@@ -431,6 +435,8 @@ const Wardrobe=(()=>{
     const state=await (await checked(await scanRequest('status',id))).json();
     if(version!==editorVersion||!dialog.open||busy&&scanDraft?.id!==id)return;
     byId('retryStoredScan').hidden=!state.rawReady;
+    retryCase=state.canRetry||state.retryPending?state:null;
+    byId('retryPaidScan').hidden=!retryCase;
     message(['Last scan',state.state,state.failure,state.diagnostics?.message].filter(Boolean).join(' · '));
     if(!scanDraft&&!photo&&(state.rawReady||!state.reserved)){
       const original=await checked(await scanRequest('original',id));
@@ -443,6 +449,32 @@ const Wardrobe=(()=>{
       byId('garmentName').value=GarmentCompiler.profiles[state.profile].name;
       scanDraft={id,source,kind,name:byId('garmentName').value};
     }
+  }
+  async function paidRetry(){
+    if(busy||!retryCase)return;
+    const previous=retryCase;
+    setBusy(true);
+    try{
+      message('Checking the saved images and multipart request…');
+      const proof=await (await checked(await scanRequest('preflight',previous.id))).json();
+      if(!proof.validated||proof.dispatched)throw Error('Request validation failed.');
+      const source=await (await checked(await scanRequest('original',previous.id))).blob();
+      const decoded=await createImageBitmap(source);
+      try{if(!decoded.width||!decoded.height)throw Error('The original garment could not be decoded.')}
+      finally{decoded.close()}
+      const {pricing,quota}=await (await checked(await scanRequest())).json();
+      if(!pricing.enabled||!quota.remaining)throw Error('The paid retry is unavailable.');
+      if(!confirm('The request passed offline validation. Use one of your '+quota.remaining+' remaining calls and reserve $'+(pricing.ceiling/100).toFixed(2)+' USD?'))return;
+      const id=previous.retryPending?previous.id:(await (await checked(await scanRequest('prepare-retry',previous.id,JSON.stringify({confirmed:true})))).json()).id;
+      const kind={tee:'shirt',tank:'tank',hoodie:'sweatshirt'}[previous.profile];
+      scanDraft={id,source,kind,name:byId('garmentName').value.trim()||GarmentCompiler.profiles[previous.profile].name};
+      byId('garmentKind').value=kind;
+      message('Processing · waiting for the provider…');
+      try{await checked(await scanRequest('dispatch',id,JSON.stringify({confirmation:'I approve one paid image edit',ceilingCents:pricing.ceiling})))}
+      catch(error){const state=await scanStatus(id).catch(()=>null);if(!state?.rawReady){if(!state?.reserved)throw error;return}}
+      if((await scanStatus(id)).rawReady)await reviewScanResult(await (await checked(await scanRequest('result',id))).blob());
+    }catch(error){message(error.message)}
+    finally{setBusy(false)}
   }
   async function processScan(source,kind,name){
     const profile={shirt:'tee',tank:'tank',sweatshirt:'hoodie'}[kind];
@@ -693,6 +725,7 @@ const Wardrobe=(()=>{
     byId('closeGarment').onclick=closeEditor;
     byId('acceptScan').onclick=()=>finishScan(true);
     byId('rejectScan').onclick=()=>finishScan(false);
+    byId('retryPaidScan').onclick=paidRetry;
     byId('checkScanStatus').onclick=()=>restoreScanStatus().catch(error=>message(error.message));
     byId('retryStoredScan').onclick=async()=>{
       if(busy||!scanDraft)return;
