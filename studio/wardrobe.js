@@ -169,7 +169,7 @@ const Wardrobe=(()=>{
   }
   let rendering=false,queued,afterScan;
   async function equip(patch){
-    if(rendering){queued=patch;return;}
+    if(rendering){queued=patch;afterScan=null;return;}
     rendering=true;
     status('Wearing…');
     try{
@@ -555,5 +555,5 @@ const Wardrobe=(()=>{
     window.addEventListener('pagehide',()=>{stopCamera();if(!busy)setBusy(false)});
   }
 
-  return {restore:outfit=>equip({topId:outfit.topId,trousers:outfit.trousers||'denim'}),trace,composite,afterScan:callback=>{afterScan=callback},busy:()=>rendering,init,setCharacter,showLooks,showWardrobe:()=>setMode(true),isOpen:()=>!host.hidden};
+  return {restore:outfit=>equip({topId:outfit.topId,trousers:outfit.trousers||'denim'}),trace,composite,afterScan:callback=>{afterScan=callback;queued=null},busy:()=>rendering,init,setCharacter,showLooks,showWardrobe:()=>setMode(true),isOpen:()=>!host.hidden};
 })();

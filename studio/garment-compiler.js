@@ -312,8 +312,12 @@ const GarmentCompiler=(()=>{
     ctx.save();
     ctx.globalCompositeOperation='source-atop';
     const shadow=ctx.createLinearGradient(0,target.y-2,0,target.y+9);
-    shadow.addColorStop(0,'rgba(20,12,8,.26)');shadow.addColorStop(1,'rgba(20,12,8,0)');
-    ctx.fillStyle=shadow;ctx.fillRect(0,target.y-2,360,11);
+    shadow.addColorStop(0,'rgba(20,12,8,.22)');
+    shadow.addColorStop(.45,'rgba(20,12,8,.09)');
+    shadow.addColorStop(1,'rgba(20,12,8,0)');
+    // The upper plate supplies the hands. Keep the contact shadow within the trousers.
+    ctx.fillStyle=shadow;
+    ctx.fillRect(target.left,target.y-2,target.right-target.left,11);
     ctx.restore();
 
     ctx.save();

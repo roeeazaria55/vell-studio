@@ -145,7 +145,7 @@ async function showLook(index,proposal){
       selection.wardrobeOutfit={topId:item?.id||null,trousers:outfit.trousers||'denim',version:item?.updatedAt,rig:item?.compiled?.rig,name:item?.name};
       if(item||outfit.trousers){
         const bottom=outfit.trousers||'denim';
-        const cacheKey=trousers=>JSON.stringify([item?.account||'local',model.id,item?.compiled?.rig||'base',item?.id,item?.updatedAt,trousers,1]);
+        const cacheKey=trousers=>JSON.stringify([item?.account||'local',model.id,item?.compiled?.rig||'base',item?.id,item?.updatedAt,trousers,2]);
         const key='wardrobe:'+cacheKey(bottom);
         if(token!==lookToken)return;
         if(!proposal&&$('figs').lastElementChild?.dataset.key===key){await wipeInProgress;return token===lookToken&&$('figs').lastElementChild?.dataset.key===key}
@@ -369,7 +369,7 @@ init();
 if(GarmentEngine.studio&&document.documentElement.dataset.trial!=='signin'){
   const initialToken=lookToken;
   GarmentEngine.read('male').then(({outfit,selection,library})=>{
-    if(initialToken!==lookToken)return;
+    if(initialToken!==lookToken||Wardrobe.busy())return;
     const saved=selection||(outfit.topId?{source:'wardrobe',characterId:'male',look:0}:null);
     if(saved)applySnapshot({...S,characterId:saved.characterId,look:saved.look,activeSource:saved.source,saved:library||S.saved});
     else if(library){S.saved=library;renderSaved();}
