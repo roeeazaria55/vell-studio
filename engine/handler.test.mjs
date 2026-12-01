@@ -150,7 +150,7 @@ test("experiment dispatch remains locked and does not touch the provider",async(
   const {qualityExperiment}=await import("./garments/edit.mjs");
   const id="b".repeat(64),url="https://engine.example/api/garments/experiment?action=dispatch&id="+id;
   const request=()=>new Request(url,{method:"POST",headers:{Origin:"https://engine.example"}});
-  const env={DB:{prepare:()=>({bind:()=>({first:()=>({id})})})}};
+  const env={DB:{prepare:()=>({bind:()=>({first:()=>({id,profile:"tee"})})})}};
   assert.equal((await qualityExperiment(request(),env,null)).status,403);
   assert.equal((await qualityExperiment(request(),env,"owner")).status,423);
 });

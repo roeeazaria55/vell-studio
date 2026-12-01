@@ -389,6 +389,14 @@ const Wardrobe=(()=>{
       let compiled;
       if(photo&&category==='tops'&&characterId==='male'){
         const cropped=await cropPhoto(photo);
+        const kind=byId('garmentKind').value;
+        if(document.documentElement.dataset.trial==='owner'){
+          const profile={shirt:'tee',tank:'tank',sweatshirt:'hoodie'}[kind];
+          message('Staging garment for the Quality Lab…');
+          const id=await GarmentCompiler.stageExperiment(cropped,profile);
+          location.assign('/quality-lab?case='+encodeURIComponent(id));
+          return;
+        }
         if(!await confirmCompilation(cropped))return;
         message('Processing garment…');
         compiled=await GarmentCompiler.compile(cropped,byId('garmentKind').value);

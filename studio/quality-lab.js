@@ -77,6 +77,10 @@ async function listCases(){
     select.add(new Option(row.profile+' · '+state+' · '+row.id.slice(0,8),row.id));
   }
   select.value=selected;
+  lab('trialBudget').textContent=pricing.callLimit?
+    'First trial: '+pricing.callLimit+' of '+pricing.totalLimit+' total calls. Reservation ceiling: $'+(pricing.budget/100).toFixed(2)+' total, $'+(pricing.ceiling/100).toFixed(2)+' per garment.':
+    '';
+  lab('activateTrial').disabled=!pricing.available||pricing.enabled;
   lab('experimentStatus').textContent=pricing.enabled?
     'Reserved ceiling per call: $'+(pricing.ceiling/100).toFixed(2)+' USD. Actual provider billing is unavailable here.':
     'Paid experiment locked. You can stage sources and reprocess stored results.';
@@ -84,7 +88,7 @@ async function listCases(){
 }
 function updateApproval(){
   const row=caseRows.find(row=>row.id===lab('caseSelect').value);
-  const allowed=pricing.enabled&&row&&!row.reserved;
+  const allowed=pricing.enabled&&row&&!row.reserved&&pricing.profiles.includes(row.profile)&&!caseRows.some(other=>other.first_trial&&other.reserved&&other.profile===row.profile);
   lab('paidApproval').hidden=!allowed;
   lab('dispatchCase').disabled=!allowed||!lab('approveCase').checked;
   if(row?.failure)lab('experimentStatus').textContent='Case failed · '+row.failure;
@@ -117,8 +121,7 @@ lab('stageCase').onclick=async()=>{
     canvas.getContext('2d').drawImage(bitmap,bitmap.width*left,bitmap.height*top,w,h,0,0,canvas.width,canvas.height);
     bitmap.close();
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.93));
-    const data=new FormData();data.set('garment',blob,'cropped.jpg');data.set('profile',profile.value);
-    const {id}=await (await experiment('stage','',{method:'POST',body:data})).json();
+    const id=await GarmentCompiler.stageExperiment(blob,profile.value);
     await listCases();lab('caseSelect').value=id;lab('caseSelect').dispatchEvent(new Event('change'));
   }catch(error){lab('experimentStatus').textContent=error.message}
   finally{lab('stageCase').disabled=!upload}
@@ -173,5 +176,19 @@ for(const [id,decision] of [['saveWardrobe','passed'],['rejectReview','failed']]
     finally{lab('saveWardrobe').disabled=lab('rejectReview').disabled=false}
   };
 }
-listCases().catch(error=>{lab('experimentStatus').textContent=error.message});
-run();
+lab('activateTrial').onclick=async()=>{
+  const budget=pricing.budget;
+  if(!pricing.available||pricing.enabled||!confirm('Activate up to three calls with a total reservation ceiling of $'+(budget/100).toFixed(2)+' USD?'))return;
+  lab('activateTrial').disabled=true;
+  try{
+    await experiment('activate','',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirmation:'I approve the first garment trial',budgetCents:budget})});
+    await listCases();
+  }catch(error){lab('experimentStatus').textContent=error.message;lab('activateTrial').disabled=false}
+};
+listCases().then(()=>{
+  const id=new URLSearchParams(location.search).get('case');
+  if(caseRows.some(row=>row.id===id)){
+    lab('caseSelect').value=id;
+    lab('caseSelect').dispatchEvent(new Event('change'));
+  }else run();
+}).catch(error=>{lab('experimentStatus').textContent=error.message;run()});

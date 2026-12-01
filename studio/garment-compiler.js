@@ -229,6 +229,15 @@ const GarmentCompiler=(()=>{
     };
   }
 
+  async function stageExperiment(source,profile){
+    const form=new FormData();
+    form.set('garment',source,source.name||'garment.jpg');form.set('profile',profile);
+    const response=await fetch('/api/garments/experiment?action=stage',{method:'POST',body:form});
+    const result=await response.json();
+    if(!response.ok)throw Error(result.error||'Could not stage garment');
+    return result.id;
+  }
+
   async function storedImage(part){
     const response=await fetch('/api/garments/recovery?image='+encodeURIComponent(part));
     if(!response.ok){
@@ -363,5 +372,5 @@ const GarmentCompiler=(()=>{
     return blob;
   }
 
-  return {profiles,maskPath:upperPath,mark,metrics,composite,warm,tops,bottoms,preview,compile,compose,storedImage,processStored};
+  return {stageExperiment,profiles,maskPath:upperPath,mark,metrics,composite,warm,tops,bottoms,preview,compile,compose,storedImage,processStored};
 })();

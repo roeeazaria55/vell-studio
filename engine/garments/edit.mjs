@@ -236,11 +236,14 @@ export async function editGarment(request, env, userId, requestId = crypto.rando
 
 const experimentProfiles={tee:"crew-neck T-shirt",polo:"polo",tank:"tank top",hoodie:"hoodie",jacket:"jacket"};
 const experimentConfirmation="I approve one paid image edit";
-function experimentPricing(env){
-  const budget=Number(env.VELL_EXPERIMENT_BUDGET_CENTS),ceiling=Number(env.VELL_EXPERIMENT_CASE_CENTS);
-  const enabled=env.VELL_EXPERIMENT_DISPATCH==="approved"&&Boolean(env.OPENAI_API_KEY)&&
-    Number.isSafeInteger(budget)&&Number.isSafeInteger(ceiling)&&ceiling>0&&budget>=ceiling;
-  return {enabled,budget:enabled?budget:0,ceiling:enabled?ceiling:0};
+const firstTrialProfiles=new Set(["tee","tank","hoodie"]);
+const firstTrialBudget=150,firstTrialCeiling=50;
+const firstTrialConfirmation="I approve the first garment trial";
+async function experimentPricing(env,owner,query){
+  const approval=await query("SELECT approved_ms FROM first_garment_trial WHERE owner=? AND budget_cents=?",owner,firstTrialBudget).first();
+  const available=Boolean(env.OPENAI_API_KEY)&&env.VELL_EXPERIMENT_DISPATCH!=="disabled";
+  return {available,enabled:available&&Boolean(approval?.approved_ms),
+    budget:firstTrialBudget,ceiling:firstTrialCeiling,callLimit:3,totalLimit:5,profiles:[...firstTrialProfiles]};
 }
 
 export async function qualityExperiment(request,env,owner,texture){
@@ -248,17 +251,26 @@ export async function qualityExperiment(request,env,owner,texture){
   const url=new URL(request.url),action=url.searchParams.get("action"),id=url.searchParams.get("id");
   if(request.method!=="GET"&&request.headers.get("Origin")!==url.origin)return json(403,{error:"Origin denied"});
   const query=(sql,...values)=>env.DB.prepare(sql).bind(...values);
-  const pricing=experimentPricing(env);
+
   const prefix=key=>"quality/"+encodeURIComponent(owner)+"/"+key+"/";
   if(request.method==="GET"&&!id){
     const rows=await query("SELECT * FROM quality_experiment WHERE owner=? ORDER BY created DESC",owner).all();
-    return json(200,{cases:rows.results,pricing});
+    return json(200,{cases:rows.results,pricing:await experimentPricing(env,owner,query)});
+  }
+  if(request.method==="POST"&&action==="activate"){
+    const pricing=await experimentPricing(env,owner,query);
+    if(!pricing.available)return json(423,{error:"The provider is unavailable or the trial is disabled"});
+    const approval=await request.json().catch(()=>null);
+    if(approval?.confirmation!==firstTrialConfirmation||approval.budgetCents!==firstTrialBudget)
+      return json(400,{error:"Approve the displayed total reservation ceiling"});
+    await query("INSERT OR IGNORE INTO first_garment_trial VALUES (?,?,?)",owner,Date.now(),firstTrialBudget).run();
+    return json(200,{activated:true});
   }
   if(request.method==="POST"&&action==="stage"){
     const length=Number(request.headers.get("content-length"));
     if(!length||length>8*1024*1024)return json(413,{error:"Source image is too large"});
     const data=await request.formData(),profile=data.get("profile"),file=data.get("garment");
-    if(!Object.hasOwn(experimentProfiles,profile))return json(400,{error:"Unknown profile"});
+    if(!firstTrialProfiles.has(profile))return json(400,{error:"Choose T-shirt, Tank top or Hoodie for this trial"});
     const bytes=await photoBytes(file);
     if(!bytes)return json(400,{error:"Expected a PNG, WebP or JPEG"});
     const hash=await crypto.subtle.digest("SHA-256",bytes);
@@ -297,6 +309,8 @@ export async function qualityExperiment(request,env,owner,texture){
     return json(200,{saved:true});
   }
   if(action!=="dispatch")return json(405,{error:"Unsupported operation"});
+  if(!firstTrialProfiles.has(row.profile))return json(400,{error:"This profile is outside the first trial"});
+  const pricing=await experimentPricing(env,owner,query);
   if(!pricing.enabled)return json(423,{error:"Paid experiment is locked"});
   const approval=await request.json();
   if(approval?.confirmation!==experimentConfirmation||approval.ceilingCents!==pricing.ceiling)
@@ -306,12 +320,14 @@ export async function qualityExperiment(request,env,owner,texture){
   const prompt="Fit the "+experimentProfiles[row.profile]+" from image two onto the exact pose shown in image one. Preserve the garment cut, texture, logos and seams. Return only the aligned upper body with visible neck, arms and hands, on transparent alpha. Exclude the head, trousers, shoes and scenery. Keep the original camera and full canvas registration.";
   const started=Date.now();
   // Reserve before the network call. A failed or ambiguous dispatch consumes the reservation.
-  const reserved=await query(`UPDATE quality_experiment SET reserved=?,ceiling_cents=?,model=?,prompt=?
+  const reserved=await query(`UPDATE OR IGNORE quality_experiment SET reserved=?,ceiling_cents=?,model=?,prompt=?,first_trial=1
     WHERE owner=? AND id=? AND reserved IS NULL AND
     (SELECT COUNT(*) FROM quality_experiment WHERE reserved IS NOT NULL)<5 AND
-    (SELECT COALESCE(SUM(ceiling_cents),0) FROM quality_experiment WHERE reserved IS NOT NULL)+?<=?
-    RETURNING id`,started,pricing.ceiling,MODEL,prompt,owner,id,pricing.ceiling,pricing.budget).first();
-  if(!reserved)return json(409,{error:"Case already dispatched or experiment budget exhausted"});
+    (SELECT COUNT(*) FROM quality_experiment WHERE first_trial=1 AND reserved IS NOT NULL)<3 AND
+    EXISTS(SELECT 1 FROM first_garment_trial WHERE owner=? AND budget_cents=?) AND
+    (SELECT COALESCE(SUM(ceiling_cents),0) FROM quality_experiment WHERE first_trial=1 AND reserved IS NOT NULL)+?<=?
+    RETURNING id`,started,pricing.ceiling,MODEL,prompt,owner,id,owner,pricing.budget,pricing.ceiling,pricing.budget).first();
+  if(!reserved)return json(409,{error:"Case or profile already dispatched, or experiment quota exhausted"});
   const body=new FormData(),requestId=crypto.randomUUID();
   body.append("image[]",new File([ref],"reference.webp",{type:"image/webp"}));
   body.append("image[]",new File([await source.arrayBuffer()],"garment",{type:row.mime}));
