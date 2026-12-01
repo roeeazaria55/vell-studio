@@ -1,0 +1,23 @@
+# Garment Engine V2
+
+The private Quality Lab loads the original garment and the France jersey output from the authenticated recovery route. It reprocesses the stored output in Canvas and compares both registrations using the same production compositor and trousers assets. The Studio keeps previously saved layers and its existing rendering and scan paths.
+
+The legacy registration removes detached alpha regions, aligns the silhouette, clips the waist and keeps wrist coverage. V2 adds a profile-controlled collar and shoulder zone with a bounded vertical transform. A second zone applies one uniform vertical transform across the printed torso to avoid shearing text and graphics. The original neck patch and body plate supply the face and collar junction. The upper plate still combines fabric and visible skin. Elbow and hand landmarks on its diagnostic overlay are silhouette-based estimates.
+
+| Profile | Intended fit | Validation |
+|---|---|---|
+| T-shirt | Short sleeve and straight hem | Experimental |
+| Polo | Short sleeve with collar zone and natural hem | France collared jersey benchmark only |
+| Tank top | Open armhole with no sleeve | Experimental |
+| Hoodie | Long sleeve with banded hem | Experimental |
+| Jacket | Long sleeve with open front | Experimental |
+
+Profile descriptions record the intended mask and fit. The current implementation still shares the base occlusion path, with separate waist cuts for short and long sleeves. The lab exposes alignment landmarks, counts for torso and foreground coverage, foreground bounds and vertical / horizontal scales. Inspect full resolution images to judge texture, logo, edges and seams.
+
+## Five-garment experiment
+
+Use one real example per profile. Select a plain crew-neck T-shirt, a textured polo, a tank with large armholes, a hoodie with cuffs and a zip jacket with an open front. Use the same reference rig and all three trousers for every example. Record stretched graphics, coverage, halos, sleeve intersections and waist seams before deciding whether a profile is supported.
+
+Keep a manifest with the input image key, profile, immutable prompt and model version, provider request ID, processing time, usage and actual cost where exposed, raw output key, layer key, quality decision and failure reason. Keep failed cases and render them again from the stored result when possible. No request is queued or dispatched by this lab.
+
+Before running a paid case, show the input, model, prompt and requested cost ceiling to the owner. A future paid worker must reject requests that lack a case-specific approval or exceed the remaining budget and atomically record a reservation before dispatch. The legacy one-call trial remains independent. The planning helper records a per-case budget and an unset case-specific approval field. It does not reserve funds or authorize the legacy dispatcher.

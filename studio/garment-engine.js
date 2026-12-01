@@ -159,6 +159,21 @@ const GarmentEngine=(()=>{
     });
   }
   const pendingAssets=new Map();
+  let cacheOwner;
+  function switchCacheOwner(account){
+    if(cacheOwner===account)return;
+    cacheOwner=account;
+    pendingAssets.clear();
+    cacheDB().then(db=>{
+      const cursor=db.transaction('assets','readwrite').objectStore('assets').openCursor();
+      cursor.onsuccess=()=>{
+        const entry=cursor.result;
+        if(!entry)return;
+        if(entry.key[0]!==cacheOwner)entry.delete();
+        entry.continue();
+      };
+    }).catch(()=>{});
+  }
   function asset(account,id,part){
     const key=JSON.stringify([account,id,part]);
     if(!pendingAssets.has(key))pendingAssets.set(key,cached(account,id,part).finally(()=>pendingAssets.delete(key)));
@@ -172,17 +187,18 @@ const GarmentEngine=(()=>{
     });
     if(hit)return hit;
     const blob=await (await api('?id='+encodeURIComponent(id)+'&part='+part)).blob();
-    if(db)db.transaction('assets','readwrite').objectStore('assets').put(blob,key);
+    if(db&&account===cacheOwner)db.transaction('assets','readwrite').objectStore('assets').put(blob,key);
     return blob;
   }
   let manifest,pendingManifest,fetchedAt=-Infinity;
   async function cloudRead(characterId){
-    if(document.documentElement.dataset.trial==='signin')return {items:[],outfit:emptyOutfit(characterId)};
+    if(document.documentElement.dataset.trial==='signin'){switchCacheOwner(null);return {items:[],outfit:emptyOutfit(characterId)}}
     const started=performance.now();
     if(!pendingManifest&&(!manifest||performance.now()-fetchedAt>2500)){
       pendingManifest=api().then(response=>response.json()).then(data=>{
+        switchCacheOwner(data.account);
         manifest=data;fetchedAt=performance.now();return data;
-      }).catch(error=>{if(error.status===401||error.status===403)manifest=null;throw error}).finally(()=>{pendingManifest=null});
+      }).catch(error=>{if(error.status===401||error.status===403){manifest=null;switchCacheOwner(null)};throw error}).finally(()=>{pendingManifest=null});
     }
     let data;
     try{data=pendingManifest?await pendingManifest:manifest}

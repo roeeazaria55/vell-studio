@@ -13,7 +13,7 @@ export function preview(request,allowed){
     const bytes=studioTexture(path);
     return new Response(bytes,{headers:{"Content-Type":"image/webp","Cache-Control":"private, max-age=3600","X-Content-Type-Options":"nosniff"}});
   }
-  const file=path==='/preview'?'/index.html':path;
+  const file=path==='/preview'?'/index.html':path==='/quality-lab'?'/quality-lab.html':path;
   if(!Object.hasOwn(studioFiles,file))return new Response(null,{status:404});
   const type=file.endsWith('.html')?'text/html':file.endsWith('.css')?'text/css':'application/javascript';
   let body=studioFiles[file];

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VELL · Garment Quality Lab</title>
+<link rel="stylesheet" href="/studio/quality-lab.css">
+<script defer src="/studio/garment-compiler.js"></script>
+<script defer src="/studio/quality-lab.js"></script>
+<script defer src="/studio/quality-plan.js"></script>
+<main>
+  <a href="/preview">Back to VELL</a>
+  <h1>Garment Quality Lab</h1>
+  <p>Private review of the France jersey recovered from storage. Reprocessing runs in this browser.</p>
+  <form>
+    <label>Profile <select id="profile"></select></label>
+    <label>Trousers <select id="trousers"></select></label>
+    <button type="submit">Reprocess stored result</button>
+  </form>
+  <p id="labStatus" role="status"></p>
+  <div id="plates"></div>
+  <details open><summary>Registration measurements</summary><pre id="diagnostics"></pre></details>
+  <details><summary>Five-garment experiment plan</summary>
+    <form id="experimentPlan"><label>Total ceiling (USD) <input name="budget" type="number" min="0" step=".01" value="0"></label><button>Prepare manifest</button></form>
+    <p id="planStatus" role="status"></p><textarea id="planOutput" aria-label="Experiment manifest" rows="8" cols="36" readonly></textarea>
+  </details>
+</main>
+</html>

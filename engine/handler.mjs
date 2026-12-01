@@ -40,6 +40,12 @@ export function createHandler({sites = false, now, maxKeys} = {}) {
 
     if(url.pathname==="/api/wardrobe")return personalWardrobe(request,env,sites&&request.headers.get("oai-authenticated-user-id"));
     const trialOwner = Boolean(sites && request.headers.get("oai-authenticated-user-id") && env.VELL_TRIAL_OWNER_EMAIL && request.headers.get("oai-authenticated-user-email")?.toLowerCase() === env.VELL_TRIAL_OWNER_EMAIL.toLowerCase());
+    if(url.pathname==="/quality-lab"){
+      if(!sites||request.method!=="GET")return new Response(null,{status:404});
+      if(!request.headers.get("oai-authenticated-user-id"))return Response.redirect(new URL("/signin-with-chatgpt?return_to=%2Fquality-lab",url),302);
+      if(!trialOwner)return new Response("Private quality lab",{status:403});
+      return preview(request,true);
+    }
     if ((url.pathname === "/preview" || url.pathname.startsWith("/studio/")) && request.method === "GET") {
       if(url.pathname==="/preview" && env.DB && env.BUCKET) await reconcileLegacy(env).catch(()=>console.error("Legacy storage inspection unavailable"));
       return preview(request, trialOwner);

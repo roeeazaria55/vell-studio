@@ -11,6 +11,13 @@ const GarmentCompiler=(()=>{
     street:{y:259,left:121,right:235,hand:319},
     lounge:{y:253,left:121,right:235,hand:319}
   };
+  const profiles={
+    tee:{name:'T-shirt',status:'experimental',kind:'shirt',sleeve:'short',width:595,seam:.34,hem:'straight',occlusion:'visible forearms'},
+    polo:{name:'Polo',status:'France jersey benchmark',kind:'shirt',sleeve:'short',width:595,seam:.34,hem:'natural',occlusion:'visible forearms'},
+    tank:{name:'Tank top',status:'experimental',kind:'tank',sleeve:'none',width:595,seam:.29,hem:'natural',occlusion:'open armholes'},
+    hoodie:{name:'Hoodie',status:'experimental',kind:'sweatshirt',sleeve:'long',width:620,seam:.36,hem:'banded',occlusion:'cuffs over wrists'},
+    jacket:{name:'Jacket',status:'experimental',kind:'sweatshirt',sleeve:'long',width:620,seam:.37,hem:'open front',occlusion:'cuffs over wrists'}
+  };
   const anchors={neck:[680,330],leftShoulder:[500,355],rightShoulder:[860,355],waist:[680,956]};
   const original=key=>'studio/assets/male/'+key+'.webp';
   const preview=()=>document.documentElement.dataset.compiler==='fixture';
@@ -137,12 +144,13 @@ const GarmentCompiler=(()=>{
     return true;
   }
 
-  async function extract(processed,kind){
+  async function extract(processed,kind,profile){
     const source=await image(processed);
     const raster=document.createElement('canvas'),scale=Math.min(1,1100/Math.max(source.width,source.height));
     const w=raster.width=Math.round(source.width*scale),h=raster.height=Math.round(source.height*scale);
     const ctx=raster.getContext('2d',{willReadFrequently:true});
     ctx.drawImage(source,0,0,w,h);
+    source.close?.();
     const pixels=ctx.getImageData(0,0,w,h);
     const {map,rows,top,bottom,left,right,background}=isolate(pixels,w,h);
     const span=right-left+1,depth=bottom-top+1;
@@ -173,13 +181,19 @@ const GarmentCompiler=(()=>{
     ctx.putImageData(pixels,0,0);
     const cut=kind==='sweatshirt'?cuts.lounge:cuts.denim;
     const targetNeck=302,targetHem=Math.round(cut.y*height/542)+3;
-    const sx=(kind==='sweatshirt'?620:595)/span, sy=(targetHem-targetNeck)/(hem-top);
+    const sx=(profile?.width||(kind==='sweatshirt'?620:595))/span, sy=(targetHem-targetNeck)/(hem-top);
     if(sx/sy<.66||sx/sy>1.65)
       throw Error('Quality check failed: the registered silhouette would distort the garment.');
     const x=680-center*sx;
     const lowerScale=Math.min(sy*2.65,(cut.hand*height/542-34-targetHem)/Math.max(1,bottom-hem));
     const layer=surface(),output=layer.getContext('2d',{willReadFrequently:true});
-    output.drawImage(raster,0,0,w,hem,x,targetNeck-top*sy,w*sx,hem*sy);
+    // Fit the collar/shoulder region separately and keep one mapping across the printed torso.
+    const seam=top+(hem-top)*(profile?.seam||.34);
+    const shoulderScale=profile?sy*Math.min(1.12,Math.max(.88,sx/sy)):sy;
+    const torsoStart=targetNeck+(seam-top)*shoulderScale;
+    const torsoScale=(targetHem-torsoStart)/(hem-seam);
+    const segments=profile?[[top,seam,targetNeck,shoulderScale],[seam,hem,torsoStart,torsoScale]]:[[0,hem,targetNeck-top*sy,sy]];
+    for(const [start,end,y,ratio] of segments)output.drawImage(raster,0,start,w,end-start,x,y,w*sx,(end-start)*ratio);
     if(h>hem)output.drawImage(raster,0,hem,w,h-hem,x,targetHem,w*sx,(h-hem)*lowerScale);
 
     // Trim torso overlap at the waistband while keeping the registered cuffs and hands.
@@ -190,6 +204,7 @@ const GarmentCompiler=(()=>{
     output.drawImage(mask,0,0);
     output.globalCompositeOperation='source-over';
     const neckRestored=await restoreNeck(output);
+    const shoulderY=targetNeck+depth*.20*shoulderScale;
     const final=output.getImageData(0,0,width,height).data;
     let torso=0,foreground=0;
     for(let y=310;y<1230;y++){
@@ -203,9 +218,14 @@ const GarmentCompiler=(()=>{
       throw Error(`Quality check failed: insufficient body coverage after registration (torso ${torso}, silhouette ${foreground} pixels).`);
     return {
       blob:await png(layer),cut,upperPlate:true,
-      anchors:{neck:[680,targetNeck],leftShoulder:[Math.round(x+shoulders.left*sx),Math.round(targetNeck+(depth*.20)*sy)],
-        rightShoulder:[Math.round(x+shoulders.right*sx),Math.round(targetNeck+(depth*.20)*sy)],waist:[Math.round(x+shoulderCenter*sx),targetHem]},
-      registration:{background,neckRestored,sourceBounds:[left,top,right,bottom],hem,scale:[sx,sy,lowerScale],torso,foreground}
+      anchors:{neck:[680,targetNeck],leftShoulder:[Math.round(x+shoulders.left*sx),Math.round(shoulderY)],
+        rightShoulder:[Math.round(x+shoulders.right*sx),Math.round(shoulderY)],waist:[Math.round(x+shoulderCenter*sx),targetHem],
+        chest:[Math.round(x+shoulderCenter*sx),Math.round(torsoStart+(targetHem-torsoStart)*.20)],
+        leftElbow:[Math.round(x+left*sx),Math.round(targetHem-(targetHem-torsoStart)*.24)],
+        rightElbow:[Math.round(x+right*sx),Math.round(targetHem-(targetHem-torsoStart)*.24)],
+        leftHand:[Math.round(x+left*sx),Math.round(targetHem+(bottom-hem)*lowerScale*.80)],
+        rightHand:[Math.round(x+right*sx),Math.round(targetHem+(bottom-hem)*lowerScale*.80)]},
+      registration:{profile:profile?.name||'Legacy',background,neckRestored,collarScale:shoulderScale,torsoScale,aspectScale:sx/torsoScale,sourceBounds:[left,top,right,bottom],hem,scale:[sx,sy,lowerScale],torso,foreground}
     };
   }
 
@@ -218,9 +238,11 @@ const GarmentCompiler=(()=>{
     return response.blob();
   }
 
-  async function processStored(processed,kind){
+  async function processStored(processed,kind,profileId){
     if(!Object.hasOwn(tops,kind))throw Error('Choose a supported top');
-    const layer=await extract(processed,kind);
+    const profile=profileId?profiles[profileId]:null;
+    if(profileId&&!profile)throw Error('Unknown garment profile');
+    const layer=await extract(processed,profile?.kind||kind,profile);
     return {processed,...layer,kind,characterId:'male',rig,
       occlusion:{headLocked:true,waist:layer.cut.y,handEnd:layer.cut.hand,upper:layer.cut},quality:'passed'};
   }
@@ -341,5 +363,5 @@ const GarmentCompiler=(()=>{
     return blob;
   }
 
-  return {mark,metrics,composite,warm,tops,bottoms,preview,compile,compose,storedImage,processStored};
+  return {profiles,maskPath:upperPath,mark,metrics,composite,warm,tops,bottoms,preview,compile,compose,storedImage,processStored};
 })();

@@ -133,3 +133,15 @@ test("recovery reads the owner's saved images without dispatching an edit",async
   assert.equal((await sites(get("original",owner),env)).headers.get("content-type"),"image/jpeg");
   assert.deepEqual(reads,["input/result.png","input/original"]);
 });
+
+test("quality lab requires a Sites owner session",async()=>{
+  const {createHandler}=await import("./handler.mjs");
+  const sites=createHandler({sites:true});
+  const url="https://engine.example/quality-lab";
+  const env={VELL_TRIAL_OWNER_EMAIL:"owner@example.test"};
+  const anonymous=await sites(new Request(url),env);
+  assert.equal(anonymous.status,302);
+  assert.match(anonymous.headers.get("location"),/return_to=%2Fquality-lab/);
+  const other=await sites(new Request(url,{headers:{"oai-authenticated-user-id":"another","oai-authenticated-user-email":"other@example.test"}}),env);
+  assert.equal(other.status,403);
+});

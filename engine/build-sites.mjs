@@ -7,6 +7,7 @@ const files={"/index.html":await readFile(new URL("index.html",root),"utf8")};
 for(const name of await readdir(new URL("studio/",root))){
   if(/\.(js|css)$/.test(name))files["/studio/"+name]=await readFile(new URL("studio/"+name,root),"utf8");
 }
+files["/quality-lab.html"]=await readFile(new URL("quality-lab.html",root),"utf8");
 const textures={};
 for(const name of await readdir(new URL("studio/assets/male/",root))){
   if(/^[a-z-]+\.webp$/.test(name)){

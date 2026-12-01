@@ -1,0 +1,4 @@
+:root{color-scheme:dark;font:16px system-ui;background:#17181b;color:#fafafa}
+main{max-width:1200px;margin:auto;padding:24px}a{color:inherit}form{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+select,button{min-height:44px;padding:6px 10px;font:inherit}#plates{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
+figure{margin:0;padding:12px;border:1px solid #4b4c50;border-radius:12px}figure img{display:block;width:100%;height:320px;object-fit:contain;background:#343539}figcaption{padding:8px 0}pre{overflow:auto}
