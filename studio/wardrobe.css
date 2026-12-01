@@ -64,3 +64,6 @@
 #garmentMedia #garmentPreview{width:auto;max-width:100%;margin-inline:auto}
 
 #tryLog{display:block;white-space:pre-line;font-size:13px}#tryImage{color:inherit}
+
+@media (max-width:760px){.garmentCard button,#copyTryReport{min-height:44px}}
+#tryReport{width:100%;min-height:8rem;font-size:12px}

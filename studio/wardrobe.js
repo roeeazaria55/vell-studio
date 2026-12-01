@@ -52,6 +52,7 @@ const Wardrobe=(()=>{
       status('Loading wardrobe…');
     }
     try{
+      if(snapshot?.outfit.characterId===characterId)status('Syncing…');
       const data=await GarmentEngine.read(characterId);
       if(version!==readVersion)return;
       for(const item of data.items){
@@ -71,9 +72,7 @@ const Wardrobe=(()=>{
       render();
     }catch(error){
       if(version!==readVersion)return;
-      clearCards();
-      byId('wardrobeSlots').replaceChildren();
-      status(error.message);
+      status('Failed to sync · '+error.message);
     }
   }
   function render(){
@@ -96,7 +95,7 @@ const Wardrobe=(()=>{
       button.setAttribute('aria-pressed',String(button.dataset.category===group));
     }
     const visible=items.filter(item=>GarmentEngine.wearable(item,'male'));
-    status(visible.length?'':'No '+categories[group][0].toLowerCase()+' saved.');
+    status(visible.length?'Ready':'No '+categories[group][0].toLowerCase()+' saved.');
     for(const item of visible){
       const slot=categories[item.category][1];
       const selected=item.category==='accessories'?outfit[slot].includes(item.id):outfit[slot]===item.id;
@@ -168,10 +167,11 @@ const Wardrobe=(()=>{
     const link=byId('tryImage');link.href=url;link.hidden=false;
     return url;
   }
-  let rendering=false;
+  let rendering=false,queued,afterScan;
   async function equip(patch){
-    if(rendering)throw Error('Wait for the current scan to finish.');
+    if(rendering){queued=patch;return;}
     rendering=true;
+    status('Wearing…');
     try{
       const model=characterId,data=await GarmentEngine.read(model);
       const outfit={...data.outfit,...patch};
@@ -181,10 +181,14 @@ const Wardrobe=(()=>{
       else await GarmentEngine.setTrousers(model,patch.trousers);
       await refresh();
     }catch(error){trace(error.message,true);throw error}
-    finally{rendering=false}
+    finally{
+      rendering=false;
+      const next=queued, callback=afterScan;queued=null;afterScan=null;
+      if(callback)callback();
+      else if(next&&characterId==='male')equip(next).catch(error=>toast(error.message));
+    }
   }
   async function toggle(id,selected){
-    if(rendering)return;
     try{
       if(characterId!=='male')pickCharacter('male');
       setMode(false);if(mobile.matches)openSheet('');
@@ -514,6 +518,11 @@ const Wardrobe=(()=>{
       catch(error){status(error.message)}
       finally{byId('importWardrobe').disabled=false}
     };
+    byId('copyTryReport').onclick=async()=>{
+      const report=JSON.stringify({userAgent:navigator.userAgent,viewport:[innerWidth,innerHeight],deviceMemory:navigator.deviceMemory,log,timings:GarmentCompiler.metrics},null,2);
+      const output=byId('tryReport');output.hidden=false;output.value=report;
+      try{await navigator.clipboard.writeText(report);toast('Diagnostics copied')}catch{output.select()}
+    };
     byId('scanGarment').onclick=()=>openEditor();
     byId('recoverGarment').onclick=recoverSaved;
     for(const edge of edges)byId('crop'+edge).oninput=updateCrop;
@@ -530,6 +539,7 @@ const Wardrobe=(()=>{
     dialog.addEventListener('cancel',event=>{event.preventDefault();closeEditor()});
     async function sync(){
       if(rendering||document.hidden)return;
+      GarmentEngine.invalidate?.();
       await showLook(S.look);
       await refresh();
     }
@@ -538,5 +548,5 @@ const Wardrobe=(()=>{
     window.addEventListener('pagehide',()=>{stopCamera();if(!busy)setBusy(false)});
   }
 
-  return {trace,composite,busy:()=>rendering,init,setCharacter,showLooks,showWardrobe:()=>setMode(true),isOpen:()=>!host.hidden};
+  return {trace,composite,afterScan:callback=>{afterScan=callback},busy:()=>rendering,init,setCharacter,showLooks,showWardrobe:()=>setMode(true),isOpen:()=>!host.hidden};
 })();

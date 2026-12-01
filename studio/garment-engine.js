@@ -146,7 +146,7 @@ const GarmentEngine=(()=>{
     const response=await fetch('/api/wardrobe'+query,{...options,cache:'no-store'});
     if(!response.ok){
       const body=await response.json().catch(()=>null);
-      throw Error(body?.error||'Wardrobe request failed ('+response.status+')');
+      throw Object.assign(Error(body?.error||'Wardrobe request failed ('+response.status+')'),{status:response.status});
     }
     return response;
   }
@@ -157,6 +157,12 @@ const GarmentEngine=(()=>{
       req.onupgradeneeded=()=>req.result.createObjectStore('assets');
       req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
     });
+  }
+  const pendingAssets=new Map();
+  function asset(account,id,part){
+    const key=JSON.stringify([account,id,part]);
+    if(!pendingAssets.has(key))pendingAssets.set(key,cached(account,id,part).finally(()=>pendingAssets.delete(key)));
+    return pendingAssets.get(key);
   }
   async function cached(account,id,part){
     const key=[account,id,part],db=await cacheDB().catch(()=>null);
@@ -169,14 +175,24 @@ const GarmentEngine=(()=>{
     if(db)db.transaction('assets','readwrite').objectStore('assets').put(blob,key);
     return blob;
   }
+  let manifest,pendingManifest,fetchedAt=-Infinity;
   async function cloudRead(characterId){
     if(document.documentElement.dataset.trial==='signin')return {items:[],outfit:emptyOutfit(characterId)};
-    const manifest=await (await api()).json();
-    const items=manifest.items.map(row=>{
+    const started=performance.now();
+    if(!pendingManifest&&(!manifest||performance.now()-fetchedAt>2500)){
+      pendingManifest=api().then(response=>response.json()).then(data=>{
+        manifest=data;fetchedAt=performance.now();return data;
+      }).catch(error=>{if(error.status===401||error.status===403)manifest=null;throw error}).finally(()=>{pendingManifest=null});
+    }
+    let data;
+    try{data=pendingManifest?await pendingManifest:manifest}
+    catch(error){if(!manifest)throw error;data=manifest;Wardrobe.trace('Sync failed · '+error.message)}
+    GarmentCompiler.mark('wardrobe manifest',started);
+    const items=data.items.map(row=>{
       const cut=row.kind==='sweatshirt'?{y:253,left:121,right:235,hand:319}:{y:254,left:122,right:233,hand:319};
-      return {...row,account:manifest.account,category:'tops',updatedAt:row.created,compiled:{...row.metadata,kind:row.kind,characterId:'male',rig:'vell-male-athletic-v1',quality:'passed',compositionChecked:true,upperPlate:true,cut}};
+      return {...row,account:data.account,category:'tops',updatedAt:row.created,compiled:{...row.metadata,kind:row.kind,characterId:'male',rig:'vell-male-athletic-v1',quality:'passed',compositionChecked:true,upperPlate:true,cut}};
     });
-    return {items,outfit:{...emptyOutfit(characterId),...(characterId==='male'?manifest.outfit:{})}};
+    return {items,outfit:{...emptyOutfit(characterId),...(characterId==='male'?data.outfit:{})}};
   }
   async function cloudSave({name,source,compiled}){
     if(compiled?.quality!=='passed'||compiled.characterId!=='male')throw Error('A processed top is required');
@@ -185,12 +201,15 @@ const GarmentEngine=(()=>{
     if(!valid)throw Error('Composition check failed');
     const form=new FormData();
     for(const [key,value] of Object.entries({name,metadata:JSON.stringify({anchors:compiled.anchors,occlusion:compiled.occlusion,registration:compiled.registration}),kind:compiled.kind,source,processed:compiled.processed,layer:compiled.blob}))form.set(key,value);
-    return (await (await api('',{method:'POST',body:form})).json()).id;
+    const result=await (await api('',{method:'POST',body:form})).json();
+    fetchedAt=-Infinity;
+    return result.id;
   }
   async function changeOutfit(patch){
     await api('',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(patch)});
+    if(manifest)Object.assign(manifest.outfit,patch);
   }
-  if(hosted)return {layer:async item=>({...item.compiled,blob:await cached(item.account,item.id,"layer")}),wearable,categories,read:cloudRead,save:cloudSave,remove:id=>api('?id='+encodeURIComponent(id),{method:'DELETE'}),
+  if(hosted)return {layer:async item=>({...item.compiled,blob:await asset(item.account,item.id,"layer")}),wearable,categories,read:cloudRead,save:cloudSave,remove:async id=>{await api('?id='+encodeURIComponent(id),{method:'DELETE'});fetchedAt=-Infinity;},invalidate:()=>{fetchedAt=-Infinity},
     setTop:(_character,id)=>changeOutfit({topId:id}),setTrousers:(_character,trousers)=>changeOutfit({trousers}),
     localItems:async()=>(await read('male')).items.filter(item=>item.compiled?.quality==='passed'),
     importItem:async item=>{await cloudSave(item);await remove(item.id)}};

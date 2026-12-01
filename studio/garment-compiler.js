@@ -247,12 +247,55 @@ const GarmentCompiler=(()=>{
     return processStored(await response.blob(),kind);
   }
 
+  const baseImages=new Map();
+  const composites=new Map();
+  const cacheLimit=(navigator.deviceMemory||4)<=2?3:6;
+  const metrics=[];
+  function mark(stage,start){
+    metrics.push({stage,ms:Math.round((performance.now()-start)*10)/10});
+    if(metrics.length>80)metrics.shift();
+  }
+  function forget(cache,key){cache.delete(key)}
+  function base(name){
+    if(!baseImages.has(name)){
+      const pending=image(original(name)).catch(error=>{forget(baseImages,name);throw error});
+      baseImages.set(name,pending);
+    }
+    return baseImages.get(name);
+  }
+  async function composite(key,load,bottom){
+    const hit=composites.get(key);
+    if(hit){composites.delete(key);composites.set(key,hit);return hit}
+    const pending=(async()=>{
+      const start=performance.now(),layer=await load();
+      mark('layer cache or download',start);
+      return compose(layer,bottom);
+    })().catch(error=>{if(composites.get(key)===pending)forget(composites,key);throw error});
+    composites.set(key,pending);
+    if(composites.size>cacheLimit)forget(composites,composites.keys().next().value);
+    return pending;
+  }
+  function warm(key,load,current){
+    if((navigator.deviceMemory||4)<4||navigator.connection?.saveData||!window.requestIdleCallback)return;
+    requestIdleCallback(async()=>{
+      if(document.hidden||Wardrobe.busy())return;
+      const layer=await load().catch(()=>null);
+      if(!layer)return;
+      for(const bottom of Object.keys(bottoms)){
+        if(bottom!==current&&!Wardrobe.busy())await composite(key(bottom),()=>layer,bottom).catch(()=>{});
+      }
+    });
+  }
+
   async function compose(layer,bottom){
     const target=layer?.cut||cuts.denim,lower=cuts[bottom];
     if(!lower||layer&&layer.rig!==rig)throw Error('This garment frame is incompatible');
+    const decodeStart=performance.now();
     const [pants,body,top]=await Promise.all([
-      image(original(bottom)),image(original('base')),layer?image(layer.blob):image(original('denim'))
+      base(bottom),base('base'),layer?image(layer.blob):base('denim')
     ]);
+    mark('decode',decodeStart);
+    const drawStart=performance.now();
     const canvas=surface(),ctx=canvas.getContext('2d');
     ctx.scale(width/360,height/542);
     const sy=(542-target.y)/(542-lower.y),sx=(target.right-target.left)/(lower.right-lower.left);
@@ -285,8 +328,14 @@ const GarmentCompiler=(()=>{
     ctx.beginPath();ctx.rect(0,0,360,82);ctx.clip();
     ctx.clearRect(0,0,360,82);ctx.drawImage(body,0,0,360,542);
     ctx.restore();
-    return png(canvas);
+    if(layer)top.close?.();
+    mark('compose',drawStart);
+    const encodeStart=performance.now();
+    const blob=await png(canvas);
+    mark('PNG encode',encodeStart);
+    canvas.width=0;
+    return blob;
   }
 
-  return {tops,bottoms,preview,compile,compose,storedImage,processStored};
+  return {mark,metrics,composite,warm,tops,bottoms,preview,compile,compose,storedImage,processStored};
 })();

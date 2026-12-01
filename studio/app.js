@@ -30,6 +30,7 @@ function normalizeSnapshot(snapshot){
   return state;
 }
 function pickCharacter(id){
+  if(Wardrobe.busy()){Wardrobe.afterScan(()=>pickCharacter(id));return;}
   const model=Characters.get(id);
   if(model.id===S.characterId)return;
   applySnapshot({...defaults(model),grade:S.grade,real:S.real,frame:S.frame,
@@ -83,6 +84,7 @@ function commit(){if(JSON.stringify(history[cursor])===JSON.stringify(S))return;
 function historyButtons(){$('undo').disabled=cursor===0;$('redo').disabled=cursor===history.length-1}
 function travelHistory(d){let next=cursor+d;if(next<0||next>=history.length)return;cursor=next;applySnapshot(history[cursor]);historyButtons();persistLibrary()}
 function applySnapshot(snapshot){
+  if(Wardrobe.busy()){Wardrobe.afterScan(()=>applySnapshot(snapshot));return;}
   const previous=S.characterId;
   S=normalizeSnapshot(snapshot);
   clearInterval(shuffleTimer);
@@ -114,18 +116,23 @@ async function showLook(index,proposal){
   if(!proposal&&Wardrobe.busy())return false;
   const model=character(), token=++lookToken;
   try {
+    const started=performance.now();
     let composition;
+    let warm;
     if(model.id==='male'){
       const {items,outfit}=proposal||await GarmentEngine.read(model.id);
       const item=items.find(item=>item.id===outfit.topId&&GarmentEngine.wearable(item,model.id));
       if(item||outfit.trousers){
-        const key='wardrobe:'+JSON.stringify([item?.id,item?.compiled&&item.updatedAt,outfit.trousers||'denim']);
+        const bottom=outfit.trousers||'denim';
+        const cacheKey=trousers=>JSON.stringify([item?.account||'local',model.id,item?.compiled?.rig||'base',item?.id,item?.updatedAt,trousers,1]);
+        const key='wardrobe:'+cacheKey(bottom);
         if(token!==lookToken)return;
         if(!proposal&&$('figs').lastElementChild?.dataset.key===key){await wipeInProgress;return token===lookToken&&$('figs').lastElementChild?.dataset.key===key}
         Wardrobe.trace('Loading wearable layer');
-        const layer=item&&GarmentEngine.layer?await GarmentEngine.layer(item):item?.compiled;
+        const load=()=>item&&GarmentEngine.layer?GarmentEngine.layer(item):Promise.resolve(item?.compiled);
         Wardrobe.trace('Composing '+(outfit.trousers||'denim'));
-        composition={key,id:item?.id,blob:await GarmentCompiler.compose(layer,outfit.trousers||'denim')};
+        composition={key,id:item?.id,blob:await GarmentCompiler.composite(cacheKey(bottom),load,bottom)};
+        if(item&&!proposal)warm=()=>GarmentCompiler.warm(cacheKey,load,bottom);
       }
     }
     if(!composition)await Characters.decode(model,index);
@@ -135,23 +142,31 @@ async function showLook(index,proposal){
     if(!proposal&&$('figs').lastElementChild?.dataset.key===key)return true;
     const incoming=fig(index,model);
     if(composition){
-      const url=Wardrobe.composite(composition.blob);
+      const url=URL.createObjectURL(composition.blob);
+      incoming.dataset.blob=url;
+      const decodeStart=performance.now();
       const visible=new Image();visible.alt='Current outfit';visible.src=url;
       Wardrobe.trace('Decoding composed PNG');
-      await visible.decode();
+      try{await visible.decode()}catch(error){URL.revokeObjectURL(url);throw error}
+      GarmentCompiler.mark('display decode',decodeStart);
       await wipeInProgress;
-      if(token!==lookToken)return false;
+      if(token!==lookToken){URL.revokeObjectURL(url);return false;}
+      Wardrobe.composite(composition.blob);
       Object.assign(visible.style,{position:'absolute',inset:'0',width:'100%',height:'100%',objectFit:'contain'});
       incoming.append(visible);
       incoming.dataset.key=key;
       incoming.dataset.wornId=composition.id||'';
+      incoming.dataset.outfit=composition.key;
       incoming.style.backgroundImage='none';
       incoming.style.setProperty('--asset','url("'+url+'")');
     }
+    GarmentCompiler.mark('render to scan',started);
     Wardrobe.trace('Scanning on stage');
     installFigure(incoming);
     await wipeInProgress;
-    return token===lookToken&&incoming===$('figs').lastElementChild;
+    const shown=token===lookToken&&incoming===$('figs').lastElementChild;
+    if(shown)warm?.();
+    return shown;
   } catch(error){
     if(token===lookToken){
       console.warn('VELL asset unavailable:',lookKey(index,model),error);
@@ -183,7 +198,7 @@ function installFigure(incoming){
     incoming.addEventListener('animationend',onEnd);
   });
 }
-function pickLook(i,save=true){if(i===S.look)return;S.look=i;openGroup=null;renderLookUI();showLook(i);if(save)commit()}
+function pickLook(i,save=true){if(Wardrobe.busy()){Wardrobe.afterScan(()=>pickLook(i,save));return;}if(i===S.look)return;S.look=i;openGroup=null;renderLookUI();showLook(i);if(save)commit()}
 function faceCrop(el,px){
   const {width,height,x,y,size}=character().face;
   const ratio=px/size;
@@ -268,7 +283,7 @@ function applyGrade(){let [,filter,tint]=grades[S.grade];$('grade').style.filter
 function setGrade(i){if(S.grade===i){$('dropdown').classList.remove('open');return}S.grade=i;applyGrade();renderFilters();$('dropdown').classList.remove('open');commit()}
 function renderFilters(){$('filterBtn').innerHTML=`${grades[S.grade][0]}${ic('chevron')}`;$('filterMenu').innerHTML=grades.map(([n],i)=>`<button class="${i===S.grade?'on':''}" data-grade="${i}">${n}</button>`).join('');$$('#filterMenu button').forEach(b=>b.onclick=()=>setGrade(+b.dataset.grade));$('thumbs').replaceChildren();for(let j=0;j<5;j++){let i=(filterStart+j)%grades.length,[n,f,t]=grades[i],b=document.createElement('button');b.className='thumb'+(i===S.grade?' on':'');b.title=n;b.setAttribute('aria-label',n);b.innerHTML='<span class="crop"></span><i></i>';let crop=b.querySelector('.crop');faceCrop(crop,64);crop.style.filter=f;b.querySelector('i').style.background=t;b.onclick=()=>setGrade(i);$('thumbs').append(b)}}
 function renderSaved(){let host=$('savedRow');$('savedCount').textContent=S.saved.length+' saved';host.replaceChildren();if(!S.saved.length){let p=document.createElement('p');p.textContent='Save a look to start your library.';host.append(p)}else S.saved.forEach(v=>{const model=Characters.get(v.characterId),look=model.looks[v.look]||model.looks[0];let b=document.createElement('button');b.className='savedCard';b.style.backgroundImage=`url("${model.asset(look[2],360)}")`;b.style.filter=grades[v.grade][1];b.title=look[0];b.setAttribute('aria-label',`Load ${look[0]}`);b.onclick=()=>{let saved=copy(S.saved),cart=copy(S.cart),favorites=copy(S.favorites);applySnapshot({...v,saved,cart,favorites});commit();$('lib').classList.remove('open')};host.append(b)})}
-function saveLook(){if(saving)return;if($('lib').classList.contains('open')){$('lib').classList.remove('open');return}saving=true;$('lib').classList.add('open');let snap=copy(S);delete snap.saved;delete snap.cart;delete snap.favorites;let btn=$('saveBtn');btn.classList.remove('shine');void btn.offsetWidth;btn.classList.add('shine');let flyer=document.createElement('div');flyer.className='flyer';let model=$('modelWrap').getBoundingClientRect(),sr=stage.getBoundingClientRect(),sc=mobile.matches?1:sr.width/1600;Object.assign(flyer.style,{left:(model.left-sr.left)/sc+model.width/sc*.25+'px',top:(model.top-sr.top)/sc+'px',width:model.width/sc*.5+'px',height:model.height/sc+'px',backgroundImage:`url("${asset(snap.look,1000)}")`,filter:grades[snap.grade][1]});stage.append(flyer);let row=$('savedRow');const bounds=row.getBoundingClientRect();const rowX=(bounds.left-sr.left)/sc,rowY=(bounds.top-sr.top)/sc;let slotX=rowX+Math.min(S.saved.length,Math.max(0,Math.floor(bounds.width/sc/82)-1))*82;requestAnimationFrame(()=>requestAnimationFrame(()=>Object.assign(flyer.style,{left:slotX+'px',top:rowY+'px',width:'72px',height:'104px'})));setTimeout(()=>{flyer.remove();S.saved.push(snap);renderSaved();renderBadges();row.scrollLeft=row.scrollWidth;commit();toast('Saved to library');saving=false},860)}
+function saveLook(){if(saving)return;if($('lib').classList.contains('open')){$('lib').classList.remove('open');return}saving=true;$('lib').classList.add('open');let snap=copy(S);delete snap.saved;delete snap.cart;delete snap.favorites;let btn=$('saveBtn');btn.classList.remove('shine');void btn.offsetWidth;btn.classList.add('shine');let flyer=document.createElement('div');flyer.className='flyer';let model=$('modelWrap').getBoundingClientRect(),sr=stage.getBoundingClientRect(),sc=mobile.matches?1:sr.width/1600;Object.assign(flyer.style,{left:(model.left-sr.left)/sc+model.width/sc*.25+'px',top:(model.top-sr.top)/sc+'px',width:model.width/sc*.5+'px',height:model.height/sc+'px',backgroundImage:$('figs').lastElementChild?.style.getPropertyValue('--asset')||`url("${asset(snap.look,1000)}")`,filter:grades[snap.grade][1]});stage.append(flyer);let row=$('savedRow');const bounds=row.getBoundingClientRect();const rowX=(bounds.left-sr.left)/sc,rowY=(bounds.top-sr.top)/sc;let slotX=rowX+Math.min(S.saved.length,Math.max(0,Math.floor(bounds.width/sc/82)-1))*82;requestAnimationFrame(()=>requestAnimationFrame(()=>Object.assign(flyer.style,{left:slotX+'px',top:rowY+'px',width:'72px',height:'104px'})));setTimeout(()=>{flyer.remove();S.saved.push(snap);renderSaved();renderBadges();row.scrollLeft=row.scrollWidth;commit();toast('Saved to library');saving=false},860)}
 function cancelRandomize(){
   if(!randomBusy)return;
   ++randomToken;
