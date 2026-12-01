@@ -105,3 +105,31 @@ test("garment compiler requires trusted owner, same origin and an explicit paid 
   assert.equal(invalid.status,400);
   assert.equal((await invalid.json()).error,"unsupported_photo");
 });
+
+test("recovery reads the owner's saved images without dispatching an edit",async()=>{
+  const {createHandler}=await import("./handler.mjs");
+  const sites=createHandler({sites:true});
+  const reads=[];
+  const env={
+    VELL_TRIAL_OWNER_EMAIL:"owner@example.test",
+    DB:{prepare:sql=>{
+      assert.match(sql,/operation='compiler'.*user_id=\?/);
+      return {bind:id=>({first:async()=>{
+        assert.equal(id,"owner");
+        return {result_key:"input/result.png",input_digest:"input"};
+      }})};
+    }},
+    BUCKET:{get:async key=>{
+      reads.push(key);
+      return {body:new Uint8Array([1,2]),httpMetadata:{contentType:"image/jpeg"}};
+    }}
+  };
+  const owner={"oai-authenticated-user-email":"owner@example.test","oai-authenticated-user-id":"owner"};
+  const get=(part,headers={})=>new Request("https://engine.example/api/garments/recovery?image="+part,{headers});
+  assert.equal((await sites(get("result"),env)).status,401);
+  const result=await sites(get("result",owner),env);
+  assert.equal(result.status,200);
+  assert.equal(result.headers.get("content-type"),"image/png");
+  assert.equal((await sites(get("original",owner),env)).headers.get("content-type"),"image/jpeg");
+  assert.deepEqual(reads,["input/result.png","input/original"]);
+});

@@ -45,6 +45,7 @@
 <div id="catalogLooks"><div id="cats" class="cats"></div><div id="grid" class="outfitGrid"></div><div id="accordion" class="accordion"></div></div>
 <section id="wardrobe" hidden aria-label="My wardrobe">
 <button id="scanGarment" class="outline">SCAN GARMENT</button>
+<button id="recoverGarment" class="outline" hidden>RECOVER SAVED GARMENT</button>
 <p class="wardrobeNote">Select items to build an outfit.</p>
 <div id="wardrobeTrousers" class="opts" role="group" aria-label="Trousers" hidden></div>
 <details id="wardrobeSelection"><summary>Current outfit <span id="wardrobeCharacter"></span></summary><ul id="wardrobeSlots"></ul></details>
@@ -93,6 +94,13 @@
 <video id="garmentVideo" autoplay muted playsinline hidden></video>
 <img id="garmentPreview" alt="Garment preview" hidden>
 </div>
+<details id="garmentCrop" hidden><summary>Crop photo</summary>
+<div id="garmentCropEdges">
+<label>Left <input type="range" id="cropLeft" min="0" max="80" value="0"></label>
+<label>Right <input type="range" id="cropRight" min="0" max="80" value="0"></label>
+<label>Top <input type="range" id="cropTop" min="0" max="80" value="0"></label>
+<label>Bottom <input type="range" id="cropBottom" min="0" max="80" value="0"></label>
+</div></details>
 <div id="garmentSources">
 <button type="button" class="opt" id="openGarmentCamera">Camera</button>
 <button type="button" class="opt" id="pickGarmentGallery">Gallery</button>

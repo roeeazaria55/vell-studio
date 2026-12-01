@@ -81,11 +81,12 @@ const GarmentEngine=(()=>{
       function write(existing){
         if(!existing&&!source){finish(false);return}
         if(existing&&category!==existing.category)clearReferences(outfits,id,existing.category);
+        const savedId=existing?.id||crypto.randomUUID();
         garments.put({
-          id:existing?.id||crypto.randomUUID(),name:label,category,
+          id:savedId,name:label,category,
           source:source||existing.source,compiled:compiled||(!source&&existing?.category===category?existing.compiled:null),updatedAt:Date.now(),createdAt:existing?.createdAt||Date.now()
         });
-        finish(true);
+        finish(savedId);
       }
       if(!id){write();return}
       const request=garments.get(id);

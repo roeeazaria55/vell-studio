@@ -3,6 +3,7 @@
 const Wardrobe=(()=>{
   const byId=id=>document.getElementById(id);
   const {categories}=GarmentEngine;
+  const edges=['Left','Right','Top','Bottom'];
   let host,dialog,form,video,preview,characterId,group='tops',snapshot;
   let listUrls=[],readVersion=0,editorVersion=0,mediaVersion=0;
   let itemId,photo,previewUrl,stream,busy=false,decoding=false,confirmDelete=false;
@@ -32,6 +33,7 @@ const Wardrobe=(()=>{
     characterId=id;
     byId('wardrobeCharacter').textContent=label;
     byId('wardrobeTrousers').hidden=id!=='male';
+    byId('recoverGarment').hidden=id!=='male'||document.documentElement.dataset.trial!=='owner';
     if(!host.hidden){saveMode();refresh();}
   }
   function clearCards(){
@@ -138,8 +140,38 @@ const Wardrobe=(()=>{
     if(previewUrl)URL.revokeObjectURL(previewUrl);
     previewUrl=null;
     preview.removeAttribute('src');
+    preview.style.clipPath='';
+    byId('garmentCrop').hidden=true;
     preview.hidden=true;
     byId('garmentMedia').hidden=video.hidden;
+  }
+  function cropEdges(){return edges.map(edge=>Number(byId('crop'+edge).value))}
+  function resetCrop(){
+    for(const edge of edges)byId('crop'+edge).value=0;
+    preview.style.clipPath='';
+  }
+  function updateCrop(event){
+    const i=edges.findIndex(edge=>event.target.id==='crop'+edge);
+    const values=cropEdges();
+    if(values[i]+values[i^1]>90)event.target.value=90-values[i^1];
+    const [left,right,top,bottom]=cropEdges();
+    preview.style.clipPath=`inset(${top}% ${right}% ${bottom}% ${left}%)`;
+  }
+  async function cropPhoto(source){
+    const [left,right,top,bottom]=cropEdges();
+    if(!(left||right||top||bottom))return source;
+    const bitmap=await createImageBitmap(source);
+    try{
+      const x=Math.round(bitmap.width*left/100),y=Math.round(bitmap.height*top/100);
+      const w=Math.max(1,bitmap.width-x-Math.round(bitmap.width*right/100));
+      const h=Math.max(1,bitmap.height-y-Math.round(bitmap.height*bottom/100));
+      const scale=Math.min(1,2048/Math.max(w,h)),canvas=document.createElement('canvas');
+      canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));
+      canvas.getContext('2d').drawImage(bitmap,x,y,w,h,0,0,canvas.width,canvas.height);
+      const data=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.94));
+      if(!data)throw Error('The crop could not be prepared');
+      return new File([data],'garment-crop.jpg',{type:'image/jpeg'});
+    }finally{bitmap.close()}
   }
   function message(text){byId('garmentMessage').textContent=text}
   function setBusy(active){
@@ -148,6 +180,7 @@ const Wardrobe=(()=>{
       'pickGarmentGallery','nativeGarmentCamera','takeGarmentPhoto','garmentName','garmentCategory','garmentKind']){
       byId(id).disabled=active;
     }
+    for(const edge of edges)byId('crop'+edge).disabled=active;
     byId('saveGarment').disabled=active||decoding||!video.hidden||(!itemId&&!photo);
   }
   function resetEditor(){
@@ -155,6 +188,8 @@ const Wardrobe=(()=>{
     stopCamera();
     clearPreview();
     form.reset();
+    resetCrop();
+    byId('garmentCrop').open=false;
     itemId=null;
     photo=null;
     confirmDelete=false;
@@ -208,7 +243,7 @@ const Wardrobe=(()=>{
       preview.hidden=false;
       byId('garmentMedia').hidden=false;
       byId('openGarmentCamera').textContent='Retake photo';
-      if(replace)photo=source;
+      if(replace){photo=source;resetCrop();byId('garmentCrop').hidden=false;}
       message('');
     }catch(error){
       URL.revokeObjectURL(url);
@@ -272,9 +307,10 @@ const Wardrobe=(()=>{
     try{
       let compiled;
       if(photo&&category==='tops'&&characterId==='male'){
-        if(!await confirmCompilation(photo))return;
+        const cropped=await cropPhoto(photo);
+        if(!await confirmCompilation(cropped))return;
         message('Processing garment…');
-        compiled=await GarmentCompiler.compile(photo,byId('garmentKind').value);
+        compiled=await GarmentCompiler.compile(cropped,byId('garmentKind').value);
       }
       if(!await GarmentEngine.save({id:itemId,name,category,source:photo,compiled})){
         message('This garment is no longer in the wardrobe.');
@@ -309,6 +345,54 @@ const Wardrobe=(()=>{
       await refresh();
     }catch(error){message('The garment could not be deleted. Try again.')}
     finally{if(version===editorVersion)setBusy(false)}
+  }
+
+  async function recoverSaved(){
+    const recovery=document.createElement('dialog');
+    recovery.className='trialConfirm';
+    recovery.innerHTML='<form id="recoveryForm"><h2>Saved OpenAI result</h2><img alt="Saved OpenAI garment"><p><a href="/api/garments/recovery" target="_blank" rel="noopener">Open original result</a></p><label>Item name <input name="item" maxlength="80" value="Recovered garment" required></label><label>Top type <select name="kind"></select></label><p role="status"></p><button type="button" class="opt">Close</button> <button class="opt" type="submit" disabled>Reprocess and save</button></form>';
+    const image=recovery.querySelector('img'),controls=recovery.querySelector('form'),resultStatus=recovery.querySelector('[role=status]');
+    const save=recovery.querySelector('[type=submit]');
+    for(const [key,label] of Object.entries(GarmentCompiler.tops))controls.elements.kind.add(new Option(label,key));
+    controls.elements.kind.value='shirt';
+    recovery.querySelector('[type=button]').onclick=()=>recovery.close();
+    let url;
+    recovery.addEventListener('close',()=>{
+      if(url)URL.revokeObjectURL(url);
+      recovery.remove();
+    },{once:true});
+    document.body.append(recovery);
+    recovery.showModal();
+    resultStatus.textContent='Loading saved image…';
+    try{
+      const processed=await GarmentCompiler.storedImage('result');
+      if(!recovery.open)return;
+      url=URL.createObjectURL(processed);
+      image.src=url;
+      resultStatus.textContent='Reprocessing uses the saved image and runs locally.';
+      save.disabled=false;
+      controls.onsubmit=async event=>{
+        event.preventDefault();
+        if(save.disabled)return;
+        save.disabled=true;
+        resultStatus.textContent='Checking registration and transparency…';
+        try{
+          const [source,compiled]=await Promise.all([
+            GarmentCompiler.storedImage('original'),GarmentCompiler.processStored(processed,controls.elements.kind.value)
+          ]);
+          if(!recovery.open)return;
+          const id=await GarmentEngine.save({name:controls.elements.namedItem('item').value,category:'tops',source,compiled});
+          if(!id)throw Error('Could not save the recovered garment');
+          group='tops';
+          await GarmentEngine.toggle('male',id);
+          recovery.close();
+          if(mobile.matches)openSheet('');
+          await showLook(S.look);
+          await refresh();
+          toast('Recovered garment saved');
+        }catch(error){resultStatus.textContent=error.message;save.disabled=false}
+      };
+    }catch(error){resultStatus.textContent=error.message}
   }
 
   function init(id,label){
@@ -354,6 +438,8 @@ const Wardrobe=(()=>{
     byId('showLooks').onclick=showLooks;
     byId('showWardrobe').onclick=()=>setMode(true);
     byId('scanGarment').onclick=()=>openEditor();
+    byId('recoverGarment').onclick=recoverSaved;
+    for(const edge of edges)byId('crop'+edge).oninput=updateCrop;
     byId('closeGarment').onclick=closeEditor;
     byId('openGarmentCamera').onclick=startCamera;
     byId('takeGarmentPhoto').onclick=capture;

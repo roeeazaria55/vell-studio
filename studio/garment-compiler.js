@@ -51,41 +51,177 @@ const GarmentCompiler=(()=>{
     return {blob:await png(canvas),cut:cuts[key],upperPlate:true};
   }
 
-  async function extract(processed,kind){
-    const source=await image(processed),raster=surface();
-    const ctx=raster.getContext('2d',{willReadFrequently:true});
-    // Map the requested 2:3 frame without stretching near-square provider failures.
-    if(Math.abs(source.width/source.height-2/3)>.02)throw Error('The returned frame has the wrong proportions');
-    ctx.drawImage(source,0,0,width,height);
-    const pixels=ctx.getImageData(0,0,width,height);
-    let opaque=0,unexpected=0,torso=0;
-    const cut=kind==='sweatshirt'?cuts.lounge:cuts.denim;
-    const bounds=[325,1045,Math.round(cut.hand*height/542)];
-    for(let y=0;y<height;y++){
-      for(let x=0;x<width;x++){
-        const position=(y*width+x)*4+3,alpha=pixels.data[position];
-        if(!alpha)continue;
-        if(y<300||y>bounds[2]||x<bounds[0]||x>bounds[1]){
-          if(alpha>96)unexpected++;
-          pixels.data[position]=0;
-          continue;
-        }
-        // Suppress isolated low-alpha fringe and preserve the antialiased contour.
-        pixels.data[position]=alpha<24?0:Math.round((alpha-24)*255/231);
-        if(alpha>160){
-          opaque++;
-          if(x>530&&x<830&&y>490&&y<800)torso++;
-        }
+  function isolate(pixels,w,h){
+    const rgba=pixels.data, total=w*h, map=new Uint8Array(total), queue=new Int32Array(total);
+    const border=[];
+    for(let x=0;x<w;x+=4)border.push(x,(h-1)*w+x);
+    for(let y=4;y<h-1;y+=4)border.push(y*w,y*w+w-1);
+    const opaqueBorder=border.filter(i=>rgba[i*4+3]>190);
+    const flatten=opaqueBorder.length>border.length*.75;
+    const walk=(start,from,to)=>{
+      let cursor=0,end=1;
+      queue[0]=start;
+      map[start]=to;
+      while(cursor<end){
+        const i=queue[cursor++],x=i%w;
+        const add=j=>{if(map[j]===from){map[j]=to;queue[end++]=j}};
+        if(x>0)add(i-1);
+        if(x<w-1)add(i+1);
+        if(i>=w)add(i-w);
+        if(i<total-w)add(i+w);
+      }
+      return end;
+    };
+    if(flatten){
+      const rgb=[0,1,2].map(channel=>{
+        const values=opaqueBorder.map(i=>rgba[i*4+channel]).sort((a,b)=>a-b);
+        return values[Math.floor(values.length/2)];
+      });
+      const near=(i,tolerance)=>rgb.every((value,c)=>Math.abs(rgba[i*4+c]-value)<=tolerance);
+      if(opaqueBorder.filter(i=>near(i,22)).length<opaqueBorder.length*.9)
+        throw Error('Quality check failed: the opaque background is not uniform enough to remove safely.');
+      for(let i=0;i<total;i++)if(near(i,28)||rgba[i*4+3]<24)map[i]=1;
+      for(const seed of border)if(map[seed]===1)walk(seed,1,2);
+    }
+    for(let i=0;i<total;i++)map[i]=map[i]!==2&&rgba[i*4+3]>100?1:0;
+    let largest=0,seed=-1;
+    for(let i=0;i<total;i++){
+      if(map[i]!==1)continue;
+      const count=walk(i,1,2);
+      if(count>largest){largest=count;seed=i}
+    }
+    if(largest<total*.035||largest>total*.73)
+      throw Error('Quality check failed: no isolated upper-body silhouette of plausible size.');
+    walk(seed,2,3);
+    const rows=Array.from({length:h},()=>({left:w,right:-1,count:0}));
+    let top=h,bottom=-1,left=w,right=-1;
+    for(let i=0;i<total;i++){
+      if(map[i]!==3)continue;
+      const x=i%w,y=Math.floor(i/w),row=rows[y];
+      row.left=Math.min(row.left,x);row.right=Math.max(row.right,x);row.count++;
+      top=Math.min(top,y);bottom=Math.max(bottom,y);
+      left=Math.min(left,x);right=Math.max(right,x);
+    }
+    return {map,rows,top,bottom,left,right,background:flatten?'flat background removed':'source alpha'};
+  }
+
+  async function restoreNeck(output){
+    const left=590,top=310,w=180,h=78;
+    const patch=output.getImageData(left,top,w,h);
+    const originalCtx=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+    originalCtx.canvas.width=w;originalCtx.canvas.height=h;
+    const neutral=(data,i)=>data[i+3]>90&&Math.max(data[i],data[i+1],data[i+2])<180&&
+      Math.max(data[i],data[i+1],data[i+2])-Math.min(data[i],data[i+1],data[i+2])<26;
+    const center=(x,y)=>(y*w+x)*4;
+    // A gray mannequin cap over a dark hollow is different from a rendered neck.
+    const cap=center(90,12),hollow=center(90,40);
+    if(!neutral(patch.data,cap)||patch.data[cap]<62||
+      !neutral(patch.data,hollow)||patch.data[hollow]>40)return false;
+    const base=await image(original('base'));
+    originalCtx.drawImage(base,612,310,135,49,0,0,w,h);
+    const skin=originalCtx.getImageData(0,0,w,h).data;
+    for(let y=0;y<h;y++){
+      const middle=center(90,y);
+      if(!neutral(patch.data,middle))continue;
+      let a=90,b=90;
+      while(a>0&&neutral(patch.data,center(a-1,y)))a--;
+      while(b<w-1&&neutral(patch.data,center(b+1,y)))b++;
+      for(let x=a;x<=b;x++){
+        const i=center(x,y),mix=Math.min(1,(x-a+1)/3,(b-x+1)/3,(h-y)/7);
+        if(skin[i+3]<240)continue;
+        for(let c=0;c<3;c++)patch.data[i+c]=Math.round(patch.data[i+c]*(1-mix)+skin[i+c]*mix);
       }
     }
-    if(opaque<95_000||opaque>650_000||torso<50_000||unexpected>opaque*.025)
-      throw Error('The garment did not pass alignment and transparency checks');
+    output.putImageData(patch,left,top);
+    return true;
+  }
+
+  async function extract(processed,kind){
+    const source=await image(processed);
+    const raster=document.createElement('canvas'),scale=Math.min(1,1100/Math.max(source.width,source.height));
+    const w=raster.width=Math.round(source.width*scale),h=raster.height=Math.round(source.height*scale);
+    const ctx=raster.getContext('2d',{willReadFrequently:true});
+    ctx.drawImage(source,0,0,w,h);
+    const pixels=ctx.getImageData(0,0,w,h);
+    const {map,rows,top,bottom,left,right,background}=isolate(pixels,w,h);
+    const span=right-left+1,depth=bottom-top+1;
+    const neck=rows[top+Math.round(depth*.035)],shoulders=rows[top+Math.round(depth*.20)];
+    const center=(neck.left+neck.right)/2,shoulderCenter=(shoulders.left+shoulders.right)/2;
+    if(depth<90||span/depth<.42||span/depth>1.68||
+       neck.count<5||shoulders.count<span*.48||Math.abs(center-shoulderCenter)>span*.14)
+      throw Error('Quality check failed: neck and shoulders cannot be registered to the VELL body.');
+    const centerHalf=Math.round(span*.105);
+    let hem=bottom;
+    for(;hem>top+depth*.49;hem--){
+      let body=0;
+      for(let x=Math.round(shoulderCenter)-centerHalf;x<=Math.round(shoulderCenter)+centerHalf;x++){
+        if(map[hem*w+x]===3)body++;
+      }
+      if(body>=centerHalf*1.75)break;
+    }
+    if(hem<=top+depth*.49)
+      throw Error('Quality check failed: the garment hem could not be located.');
+
+    // Retain only the main silhouette and its antialiased boundary.
+    for(let i=0;i<map.length;i++){
+      if(map[i]===3)continue;
+      const x=i%w;
+      const edge=(x>0&&map[i-1]===3)||(x<w-1&&map[i+1]===3)||map[i-w]===3||map[i+w]===3;
+      pixels.data[i*4+3]=edge&&!background.startsWith('flat')?Math.round(pixels.data[i*4+3]*.63):0;
+    }
     ctx.putImageData(pixels,0,0);
-    const layer=surface(),output=layer.getContext('2d');
-    output.scale(width/360,height/542);
-    output.clip(upperPath(cut));
-    output.drawImage(raster,0,0,360,542);
-    return {blob:await png(layer),cut,upperPlate:true};
+    const cut=kind==='sweatshirt'?cuts.lounge:cuts.denim;
+    const targetNeck=302,targetHem=Math.round(cut.y*height/542)+3;
+    const sx=(kind==='sweatshirt'?620:595)/span, sy=(targetHem-targetNeck)/(hem-top);
+    if(sx/sy<.66||sx/sy>1.65)
+      throw Error('Quality check failed: the registered silhouette would distort the garment.');
+    const x=680-center*sx;
+    const lowerScale=Math.min(sy*2.65,(cut.hand*height/542-34-targetHem)/Math.max(1,bottom-hem));
+    const layer=surface(),output=layer.getContext('2d',{willReadFrequently:true});
+    output.drawImage(raster,0,0,w,hem,x,targetNeck-top*sy,w*sx,hem*sy);
+    if(h>hem)output.drawImage(raster,0,hem,w,h-hem,x,targetHem,w*sx,(h-hem)*lowerScale);
+
+    // Trim torso overlap at the waistband while keeping the registered cuffs and hands.
+    output.globalCompositeOperation='destination-in';
+    const mask=surface(),maskCtx=mask.getContext('2d');
+    maskCtx.scale(width/360,height/542);
+    maskCtx.fill(upperPath({...cut,y:cut.y+2}));
+    output.drawImage(mask,0,0);
+    output.globalCompositeOperation='source-over';
+    const neckRestored=await restoreNeck(output);
+    const final=output.getImageData(0,0,width,height).data;
+    let torso=0,foreground=0;
+    for(let y=310;y<1230;y++){
+      for(let x=350;x<1010;x++){
+        if(final[(y*width+x)*4+3]<160)continue;
+        foreground++;
+        if(x>=533&&x<827&&y>=490&&y<900)torso++;
+      }
+    }
+    if(torso<85_000||foreground<180_000||foreground>640_000)
+      throw Error(`Quality check failed: insufficient body coverage after registration (torso ${torso}, silhouette ${foreground} pixels).`);
+    return {
+      blob:await png(layer),cut,upperPlate:true,
+      anchors:{neck:[680,targetNeck],leftShoulder:[Math.round(x+shoulders.left*sx),Math.round(targetNeck+(depth*.20)*sy)],
+        rightShoulder:[Math.round(x+shoulders.right*sx),Math.round(targetNeck+(depth*.20)*sy)],waist:[Math.round(x+shoulderCenter*sx),targetHem]},
+      registration:{background,neckRestored,sourceBounds:[left,top,right,bottom],hem,scale:[sx,sy,lowerScale],torso,foreground}
+    };
+  }
+
+  async function storedImage(part){
+    const response=await fetch('/api/garments/recovery?image='+encodeURIComponent(part));
+    if(!response.ok){
+      const failure=await response.json().catch(()=>null);
+      throw Error(failure?.error||'The saved garment could not be loaded');
+    }
+    return response.blob();
+  }
+
+  async function processStored(processed,kind){
+    if(!Object.hasOwn(tops,kind))throw Error('Choose a supported top');
+    const layer=await extract(processed,kind);
+    return {processed,...layer,kind,characterId:'male',rig,
+      occlusion:{headLocked:true,waist:layer.cut.y,handEnd:layer.cut.hand,upper:layer.cut},quality:'passed'};
   }
 
   async function compile(source,kind){
@@ -107,10 +243,7 @@ const GarmentCompiler=(()=>{
       throw Error([failure.error,status,failure.code||failure.type,failure.param,failure.checkpoint,
         failure.providerRequestId||failure.requestId||response.headers.get('X-Request-Id')].filter(Boolean).join(' · '));
     }
-    const processed=await response.blob();
-    const layer=await extract(processed,kind);
-    return {processed,...layer,kind,anchors,characterId:'male',rig,
-      occlusion:{headLocked:true,waist:layer.cut.y,handEnd:layer.cut.hand,upper:layer.cut},quality:'passed'};
+    return processStored(await response.blob(),kind);
   }
 
   async function compose(layer,bottom){
@@ -154,5 +287,5 @@ const GarmentCompiler=(()=>{
     return png(canvas);
   }
 
-  return {tops,bottoms,preview,compile,compose};
+  return {tops,bottoms,preview,compile,compose,storedImage,processStored};
 })();
