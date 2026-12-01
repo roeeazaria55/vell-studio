@@ -78,7 +78,7 @@ async function listCases(){
   }
   select.value=selected;
   lab('trialBudget').textContent=pricing.callLimit?
-    'First trial: '+pricing.callLimit+' of '+pricing.totalLimit+' total calls. Reservation ceiling: $'+(pricing.budget/100).toFixed(2)+' total, $'+(pricing.ceiling/100).toFixed(2)+' per garment.':
+    pricing.model+' · estimated $'+(pricing.estimateCents/100).toFixed(2)+' USD per edit. First trial: '+pricing.callLimit+' of '+pricing.totalLimit+' total calls. Reservation ceiling: $'+(pricing.budget/100).toFixed(2)+' total, $'+(pricing.ceiling/100).toFixed(2)+' per garment.':
     '';
   lab('activateTrial').disabled=!pricing.available||pricing.enabled;
   lab('experimentStatus').textContent=pricing.enabled?
@@ -136,11 +136,11 @@ lab('approveCase').onchange=updateApproval;
 lab('dispatchCase').onclick=async()=>{
   if(lab('dispatchCase').disabled)return;
   const id=lab('caseSelect').value,ceiling=pricing.ceiling;
-  if(!confirm('Authorize one image edit with a $'+(ceiling/100).toFixed(2)+' USD reservation?'))return;
+  if(!confirm('Authorize '+pricing.model+' (estimated $'+(pricing.estimateCents/100).toFixed(2)+' USD) with a $'+(ceiling/100).toFixed(2)+' USD reservation?'))return;
   lab('approveCase').checked=false;lab('dispatchCase').disabled=true;
   lab('experimentStatus').textContent='Waiting for the provider and raw storage…';
   try{
-    await experiment('dispatch',id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirmation:'I approve one paid image edit',ceilingCents:ceiling})});
+    await experiment('dispatch',id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirmation:'I approve one paid image edit',ceilingCents:ceiling,model:pricing.model})});
     await listCases();lab('caseSelect').dispatchEvent(new Event('change'));
   }catch(error){lab('experimentStatus').textContent=error.message}
 };

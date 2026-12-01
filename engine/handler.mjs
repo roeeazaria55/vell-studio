@@ -1,6 +1,6 @@
 import {personalWardrobe} from "./garments/wardrobe.mjs";
 import {preview,studioTexture} from "./garments/preview.mjs";
-import {editGarment,reconcileLegacy,compilerReadiness,recoverGarment,qualityExperiment} from "./garments/edit.mjs";
+import {editGarment,reconcileLegacy,compilerReadiness,recoverGarment,qualityExperiment,imageModelStatus} from "./garments/edit.mjs";
 const DEFAULT_ORIGIN = "https://roeeazaria55.github.io";
 const WINDOW_MS = 60_000;
 
@@ -40,6 +40,11 @@ export function createHandler({sites = false, now, maxKeys} = {}) {
 
     if(url.pathname==="/api/wardrobe")return personalWardrobe(request,env,sites&&request.headers.get("oai-authenticated-user-id"));
     const trialOwner = Boolean(sites && request.headers.get("oai-authenticated-user-id") && env.VELL_TRIAL_OWNER_EMAIL && request.headers.get("oai-authenticated-user-email")?.toLowerCase() === env.VELL_TRIAL_OWNER_EMAIL.toLowerCase());
+    if(sites&&url.pathname==="/api/garments/model"&&request.method==="GET"){
+      const wait=healthLimit("garment-model",15);
+      if(wait)return response(429,{error:"rate_limited"},null,{"Retry-After":String(wait)});
+      return imageModelStatus(env);
+    }
     if(sites&&url.pathname==="/api/garments/experiment"){
       return qualityExperiment(request,env,trialOwner&&request.headers.get("oai-authenticated-user-id"),studioTexture);
     }

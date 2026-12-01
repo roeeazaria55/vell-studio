@@ -464,13 +464,13 @@ const Wardrobe=(()=>{
       finally{decoded.close()}
       const {pricing,quota}=await (await checked(await scanRequest())).json();
       if(!pricing.enabled||!quota.remaining)throw Error('The paid retry is unavailable.');
-      if(!confirm('The request passed offline validation. Use one of your '+quota.remaining+' remaining calls and reserve $'+(pricing.ceiling/100).toFixed(2)+' USD?'))return;
+      if(!confirm('Use '+pricing.model+' (estimated $'+(pricing.estimateCents/100).toFixed(2)+' USD). The request passed offline validation. Use one of your '+quota.remaining+' remaining calls and reserve $'+(pricing.ceiling/100).toFixed(2)+' USD?'))return;
       const id=previous.retryPending?previous.id:(await (await checked(await scanRequest('prepare-retry',previous.id,JSON.stringify({confirmed:true})))).json()).id;
       const kind={tee:'shirt',tank:'tank',hoodie:'sweatshirt'}[previous.profile];
       scanDraft={id,source,kind,name:byId('garmentName').value.trim()||GarmentCompiler.profiles[previous.profile].name};
       byId('garmentKind').value=kind;
       message('Processing · waiting for the provider…');
-      try{await checked(await scanRequest('dispatch',id,JSON.stringify({confirmation:'I approve one paid image edit',ceilingCents:pricing.ceiling})))}
+      try{await checked(await scanRequest('dispatch',id,JSON.stringify({confirmation:'I approve one paid image edit',ceilingCents:pricing.ceiling,model:pricing.model})))}
       catch(error){const state=await scanStatus(id).catch(()=>null);if(!state?.rawReady){if(!state?.reserved)throw error;return}}
       if((await scanStatus(id)).rawReady)await reviewScanResult(await (await checked(await scanRequest('result',id))).blob());
     }catch(error){message(error.message)}
@@ -494,10 +494,10 @@ const Wardrobe=(()=>{
         await checked(await scanRequest('activate','',JSON.stringify({confirmation:'I approve the first garment trial',budgetCents:budget})));
       }
       const ceiling=pricing.ceiling;
-      if(!confirm('Approve one paid image edit with a $'+(ceiling/100).toFixed(2)+' USD reservation?'))return;
+      if(!confirm('Approve '+pricing.model+' (estimated $'+(pricing.estimateCents/100).toFixed(2)+' USD) with a $'+(ceiling/100).toFixed(2)+' USD reservation?'))return;
       message('Processing · waiting for the provider…');
       try{
-        await checked(await scanRequest('dispatch',id,JSON.stringify({confirmation:'I approve one paid image edit',ceilingCents:ceiling})));
+        await checked(await scanRequest('dispatch',id,JSON.stringify({confirmation:'I approve one paid image edit',ceilingCents:ceiling,model:pricing.model})));
       }catch(error){
         const current=await scanStatus(id).catch(()=>null);
         if(!current?.rawReady){if(!current?.reserved)throw error;return;}

@@ -7,7 +7,7 @@ async function confirmCompilation(source){
   const fixture=GarmentCompiler.preview();
   dialog.querySelector('p').textContent=fixture
     ? 'Use a registered sample for this category. Your photo stays in this browser.'
-    : 'Send this garment photo and the VELL reference to OpenAI. This uses your one paid image edit.';
+    : 'Send this garment photo and the VELL reference to gpt-image-2.6-sunburst. Estimated cost: $0.16 USD. This uses your one paid image edit.';
   dialog.querySelector('[value=send]').textContent=fixture?'Process test garment':'Confirm paid edit';
   const url=URL.createObjectURL(source);
   dialog.querySelector('img').src=url;

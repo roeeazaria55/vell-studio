@@ -84,6 +84,7 @@ test("garment compiler requires trusted owner, same origin and an explicit paid 
     const form = new FormData();
     form.set("stage","compile");
     form.set("modelId","male");
+  form.set("model","gpt-image-2.6-sunburst");
     form.set("category","shirt");
     form.set("consent",consent);
     form.set("garment",photo);

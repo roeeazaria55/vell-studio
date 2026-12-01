@@ -266,7 +266,7 @@ const GarmentCompiler=(()=>{
     if(document.documentElement.dataset.trial!=='owner')throw Error('Compiler access requires the owner’s Sites session');
     if(source.size>7*1024*1024)throw Error('Choose a JPEG, PNG, or WebP photo under 7 MB');
     const form=new FormData();
-    for(const [key,value] of Object.entries({stage:'compile',category:kind,consent:'yes',modelId:'male'}))form.set(key,value);
+    for(const [key,value] of Object.entries({stage:'compile',category:kind,consent:'yes',modelId:'male',model:'gpt-image-2.6-sunburst'}))form.set(key,value);
     form.set('garment',source);
     const response=await fetch('/api/garments/edit',{method:'POST',body:form});
     if(!response.ok){

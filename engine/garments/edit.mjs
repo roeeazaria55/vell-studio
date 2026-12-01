@@ -1,5 +1,8 @@
 // Called only by the Sites Worker after identity and allowlist checks.
-const MODEL = "gpt-image-1.5";
+const MODEL = "gpt-image-2.6-sunburst";
+const imageEditOptions={model:MODEL,n:"1",quality:"medium",background:"transparent",output_format:"png",size:"1024x1536"};
+const estimateCents=16; // Historical reference token count repriced at Sunburst rates.
+const retiredModel=model=>/^gpt-image-1(?:[.-]|$)/.test(model)||model==="chatgpt-image-latest";
 const TIMEOUT_MS = 180_000;
 const compilerKinds = new Set(["tank","shirt","sweatshirt"]);
 const json = (status, data) => Response.json(data, {status, headers:{"Cache-Control":"no-store"}});
@@ -53,7 +56,21 @@ function safeTransportError(error,env){
 }
 
 function getModel(env,requestId){
-  return providerFetch("/v1/models/"+MODEL,{headers:providerHeaders(env,requestId)},12_000);
+  return providerFetch("/v1/models",{method:"GET",headers:providerHeaders(env,requestId)},12_000);
+}
+function listed(response,body){
+  return response.ok&&!retiredModel(MODEL)&&Array.isArray(body?.data)&&body.data.some(entry=>entry.id===MODEL);
+}
+let modelStatus;
+export async function imageModelStatus(env){
+  if(!env.OPENAI_API_KEY)return json(503,{model:MODEL,available:false});
+  if(!modelStatus||modelStatus.until<Date.now()){
+    modelStatus={until:Date.now()+30000,pending:getModel(env,crypto.randomUUID()).then(({response,body})=>({
+      model:MODEL,available:listed(response,body),upstreamStatus:response.status
+    })).catch(()=>({model:MODEL,available:false}))};
+  }
+  const status=await modelStatus.pending;
+  return json(status.available?200:503,status);
 }
 
 async function providerFetch(path,options,timeout){
@@ -99,7 +116,7 @@ export async function compilerReadiness(request,env,owner){
   }
   if(openAI.status==="fulfilled"){
     const {response,body}=openAI.value;
-    result.modelAvailable=response.ok&&body?.id===MODEL;
+    result.modelAvailable=listed(response,body);
     result.openAIStatus=response.status;
     const diagnostics=providerDiagnostics(response,body);
     result.providerRequestId=diagnostics.providerRequestId;
@@ -143,6 +160,7 @@ export async function editGarment(request, env, userId, requestId = crypto.rando
   const category=form.get("category");
   if(form.get("stage")!=="compile" || !compilerKinds.has(category) || form.get("consent")!=="yes")
     return json(400,{error:"invalid_trial_input"});
+  if(form.get("model")!==MODEL||retiredModel(MODEL))return json(409,{error:"Confirm the active image model before processing"});
   if(form.get("modelId")!=="male")return json(400,{error:"unknown_character"});
   const photo=form.get("garment"), source=await photoBytes(photo);
   if(!source)return json(400,{error:"unsupported_photo"});
@@ -169,7 +187,7 @@ export async function editGarment(request, env, userId, requestId = crypto.rando
 
   try{
     const {response,body}=await getModel(env,requestId);
-    if(!response.ok||body?.id!==MODEL){
+    if(!listed(response,body)){
       const diagnostics=providerDiagnostics(response,body);
       console.warn("VELL compiler model check failed",{requestId,...diagnostics});
       return json(503,{error:"OpenAI model availability could not be verified",requestId,...diagnostics});
@@ -192,7 +210,7 @@ export async function editGarment(request, env, userId, requestId = crypto.rando
   try {
   const payload = new FormData();
   for (const file of files) payload.append("image[]",file);
-  for (const [field,value] of Object.entries({model:MODEL,prompt,n:"1",quality:"medium",input_fidelity:"high",background:"transparent",output_format:"png",size:"1024x1536"})) payload.set(field,value);
+  for (const [field,value] of Object.entries({...imageEditOptions,prompt})) payload.set(field,value);
   await env.BUCKET.put(key+"/original",source,{httpMetadata:{contentType:photo.type}});
   checkpoint="dispatch_attempted";
   await env.DB.prepare("UPDATE garment_trial_calls SET state='processing',checkpoint=? WHERE id=?").bind(checkpoint,row.id).run();
@@ -242,7 +260,7 @@ const firstTrialConfirmation="I approve the first garment trial";
 async function experimentPricing(env,owner,query){
   const approval=await query("SELECT approved_ms FROM first_garment_trial WHERE owner=? AND budget_cents=?",owner,firstTrialBudget).first();
   const available=Boolean(env.OPENAI_API_KEY)&&env.VELL_EXPERIMENT_DISPATCH!=="disabled";
-  return {available,enabled:available&&Boolean(approval?.approved_ms),
+  return {model:MODEL,estimateCents,available,enabled:available&&Boolean(approval?.approved_ms),
     budget:firstTrialBudget,ceiling:firstTrialCeiling,callLimit:3,totalLimit:5,profiles:[...firstTrialProfiles]};
 }
 
@@ -255,7 +273,7 @@ async function buildExperimentMultipart(env,row,sourceKey,texture){
   const reference=new File([ref],"reference.webp",{type:"image/webp"});
   if(!await photoBytes(garment)||!await photoBytes(reference))throw Error("Image bytes do not match the declared formats");
   const prompt="Fit the "+experimentProfiles[row.profile]+" from image two onto the exact pose shown in image one. Preserve the garment cut, texture, logos and seams. Return only the aligned upper body with visible neck, arms and hands, on transparent alpha. Exclude the head, trousers, shoes and scenery. Keep the original camera and full canvas registration.";
-  const fields={model:MODEL,prompt,n:"1",quality:"medium",input_fidelity:"high",background:"transparent",output_format:"png",size:"1024x1536"};
+  const fields={...imageEditOptions,prompt};
   const body=new FormData();
   for(const file of [reference,garment])body.append("image[]",file);
   for(const [name,value] of Object.entries(fields))body.set(name,value);
@@ -263,8 +281,9 @@ async function buildExperimentMultipart(env,row,sourceKey,texture){
 }
 
 function definitiveRetry(row){
-  if(!row.first_trial||!row.reserved||!row.completed||row.retry_of||row.failure!=="Provider HTTP 400")return false;
+  if(!row.first_trial||!row.reserved||!row.completed||row.failure!=="Provider HTTP 400")return false;
   const details=JSON.parse(row.dispatch_json||"null");
+  if(row.retry_of)return retiredModel(row.model)&&details?.phase==="provider_response"&&details.status===400&&details.param==="model";
   return !details||(details.phase==="provider_response"&&details.status===400);
 }
 
@@ -281,7 +300,7 @@ export async function qualityExperiment(request,env,owner,texture){
   };
   if(request.method==="GET"&&!id){
     const rows=await query("SELECT * FROM quality_experiment WHERE owner=? ORDER BY created DESC",owner).all();
-    return json(200,{cases:rows.results,pricing:await experimentPricing(env,owner,query),quota:await quota()});
+    return json(200,{cases:rows.results.map(row=>({...row,profile:row.corrected_profile||row.profile})),pricing:await experimentPricing(env,owner,query),quota:await quota()});
   }
   if(request.method==="POST"&&action==="activate"){
     const pricing=await experimentPricing(env,owner,query);
@@ -308,7 +327,14 @@ export async function qualityExperiment(request,env,owner,texture){
   if(!/^[a-f0-9]{64}$/.test(id||""))return json(400,{error:"Invalid experiment case"});
   const row=await query("SELECT * FROM quality_experiment WHERE owner=? AND id=?",owner,id).first();
   if(!row)return json(404,{error:"Experiment case not found"});
-  const key=prefix(id),sourceKey=prefix(row.retry_of||id)+"original";
+  row.profile=row.corrected_profile||row.profile;
+  let original=row;
+  while(original.retry_of){
+    const parent=await query("SELECT id,retry_of FROM quality_experiment WHERE owner=? AND id=?",owner,original.retry_of).first();
+    if(!parent)return json(409,{error:"Original case unavailable"});
+    original=parent;
+  }
+  const key=prefix(id),sourceKey=prefix(original.id)+"original";
   if(request.method==="GET"&&action==="preflight"){
     try{
       const {body,fields}=await buildExperimentMultipart(env,row,sourceKey,texture);
@@ -374,7 +400,7 @@ export async function qualityExperiment(request,env,owner,texture){
   const pricing=await experimentPricing(env,owner,query);
   if(!pricing.enabled)return json(423,{error:"Paid experiment is locked"});
   const approval=await request.json();
-  if(approval?.confirmation!==experimentConfirmation||approval.ceilingCents!==pricing.ceiling)
+  if(approval?.confirmation!==experimentConfirmation||approval.ceilingCents!==pricing.ceiling||approval.model!==MODEL||retiredModel(MODEL))
     return json(400,{error:"Explicit approval of the current case ceiling is required"});
   if(row.retry_of){
     const previous=await query("SELECT * FROM quality_experiment WHERE owner=? AND id=?",owner,row.retry_of).first();
@@ -384,6 +410,10 @@ export async function qualityExperiment(request,env,owner,texture){
   try{payload=await buildExperimentMultipart(env,row,sourceKey,texture)}
   catch(error){return json(422,{error:safeTransportError(error,env)})}
   const {body,fields}=payload;
+  try{
+    const {response,body:models}=await getModel(env,crypto.randomUUID());
+    if(!listed(response,models))return json(503,{error:"The approved image model is unavailable. No trial call was reserved."});
+  }catch{return json(503,{error:"Model availability could not be verified. No trial call was reserved."});}
   const started=Date.now();
   // Reserve before the network call. A failed or ambiguous dispatch consumes the reservation.
   const reserved=await query(`UPDATE OR IGNORE quality_experiment SET reserved=?,ceiling_cents=?,model=?,prompt=?,first_trial=1
