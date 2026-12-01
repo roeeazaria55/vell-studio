@@ -44,8 +44,24 @@ const providerHeaders = (env, requestId) => ({
   Authorization:"Bearer "+env.OPENAI_API_KEY,"X-Client-Request-Id":requestId
 });
 
-async function providerDiagnostics(response){
-  const body=await response.json().catch(()=>null);
+async function providerFetch(path,options,timeout){
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(new DOMException("OpenAI request timed out","TimeoutError")),timeout);
+  try{
+    const response=await fetch("https://api.openai.com"+path,{...options,signal:controller.signal,redirect:"error"});
+    const body=await response.json().catch(error=>{
+      if(controller.signal.aborted)throw controller.signal.reason;
+      if(response.ok)throw error;
+      return null;
+    });
+    return {response,body};
+  }catch(error){
+    if(controller.signal.aborted)throw controller.signal.reason;
+    throw error;
+  }finally{clearTimeout(timer)}
+}
+
+function providerDiagnostics(response,body){
   return {status:response.status,code:safeField(body?.error?.code),type:safeField(body?.error?.type),
     param:safeField(body?.error?.param),providerRequestId:safeField(response.headers.get("x-request-id"))};
 }
@@ -56,26 +72,35 @@ export async function compilerReadiness(request,env,owner){
   if(request.method!=="GET")return json(405,{error:"get_required"});
   if(!env.OPENAI_API_KEY||!env.DB||!env.BUCKET)return json(503,{error:"sites_bindings_missing"});
   const requestId=crypto.randomUUID();
-  try{
-    const [response,counts]=await Promise.all([
-      fetch("https://api.openai.com/v1/models/"+MODEL,{headers:providerHeaders(env,requestId),signal:AbortSignal.timeout(12_000),redirect:"error"}),
-      env.DB.prepare("SELECT SUM(operation='legacy') AS legacy, SUM(operation='compiler') AS compiler FROM garment_trial_calls").first(),
-      env.BUCKET.head("vell-compiler-readiness")
-    ]);
-    const diagnostics=response.ok?null:await providerDiagnostics(response);
-    const payload=response.ok?await response.json():null;
-    const modelAvailable=response.ok&&payload?.id===MODEL;
-    const result={model:MODEL,modelAvailable,openAIStatus:response.status,
-      providerRequestId:diagnostics?.providerRequestId||safeField(response.headers.get("x-request-id")),
-      ...(diagnostics?{code:diagnostics.code,type:diagnostics.type}:{}),
-      legacyReservations:counts.legacy||0,compilerReservations:counts.compiler||0,
-      paidTrialEnabled:env.VELL_ENABLE_PAID_EDITS==="approved"&&env.VELL_TRIAL_MODE==="single-test",requestId};
-    console.info("VELL compiler readiness",result);
-    return json(modelAvailable?200:503,result);
-  }catch(error){
-    console.error("VELL compiler readiness failed",{requestId,type:error?.name});
-    return json(503,{error:"readiness_check_failed",requestId});
+  const [openAI,database,storage]=await Promise.allSettled([
+    providerFetch("/v1/models/"+MODEL,{headers:providerHeaders(env,requestId)},12_000),
+    Promise.resolve().then(()=>env.DB.prepare("SELECT SUM(operation='legacy') AS legacy, SUM(operation='compiler') AS compiler FROM garment_trial_calls").first()),
+    Promise.resolve().then(()=>env.BUCKET.head("vell-compiler-readiness"))
+  ]);
+  const result={model:MODEL,requestId,
+    paidTrialEnabled:env.VELL_ENABLE_PAID_EDITS==="approved"&&env.VELL_TRIAL_MODE==="single-test",
+    databaseReady:database.status==="fulfilled"&&Boolean(database.value),
+    storageReady:storage.status==="fulfilled"};
+  if(result.databaseReady){
+    result.legacyReservations=database.value.legacy||0;
+    result.compilerReservations=database.value.compiler||0;
   }
+  if(openAI.status==="fulfilled"){
+    const {response,body}=openAI.value;
+    result.modelAvailable=response.ok&&body?.id===MODEL;
+    result.openAIStatus=response.status;
+    const diagnostics=providerDiagnostics(response,body);
+    result.providerRequestId=diagnostics.providerRequestId;
+    if(!response.ok){result.code=diagnostics.code;result.type=diagnostics.type}
+  }else{
+    result.modelAvailable=false;
+    result.openAIError=openAI.reason?.name||"Error";
+  }
+  for(const [name,check] of [["openAI",openAI],["database",database],["storage",storage]]){
+    if(check.status==="rejected")console.error("VELL compiler readiness check failed",{requestId,step:name,type:check.reason?.name});
+  }
+  console.info("VELL compiler readiness",result);
+  return json(result.modelAvailable&&result.databaseReady&&result.storageReady?200:503,result);
 }
 
 export async function editGarment(request, env, userId, requestId = crypto.randomUUID(), referenceImage) {
@@ -132,22 +157,20 @@ export async function editGarment(request, env, userId, requestId = crypto.rando
   checkpoint="dispatch_attempted";
   await env.DB.prepare("UPDATE garment_trial_calls SET state='processing',checkpoint=? WHERE id=?").bind(checkpoint,row.id).run();
   log("info");
-  const response = await fetch("https://api.openai.com/v1/images/edits",{
-    method:"POST",redirect:"error",signal:AbortSignal.timeout(TIMEOUT_MS),
-    headers:providerHeaders(env,requestId),body:payload
-  });
+  const {response,body:result}=await providerFetch("/v1/images/edits",{
+    method:"POST",headers:providerHeaders(env,requestId),body:payload
+  },TIMEOUT_MS);
   checkpoint="provider_http_"+response.status;
   providerRequestId=response.headers.get("x-request-id");
   await env.DB.prepare("UPDATE garment_trial_calls SET checkpoint=?,provider_request_id=? WHERE id=?").bind(checkpoint,providerRequestId,row.id).run();
   if(!response.ok){
-    const diagnostics=await providerDiagnostics(response);
+    const diagnostics=providerDiagnostics(response,result);
     log("warn",diagnostics);
     await env.DB.prepare("UPDATE garment_trial_calls SET state='failed',finished_ms=?,failure_json=? WHERE id=?")
       .bind(Date.now(),JSON.stringify(diagnostics),row.id).run();
     return json(502,{error:"OpenAI rejected the image edit",requestId,...diagnostics});
   }
   checkpoint="decoding_provider_image";
-  const result = await response.json();
   const image = Uint8Array.from(atob(result.data[0].b64_json),c=>c.charCodeAt(0));
   if(image[0]!==137||image[1]!==80||image[2]!==78||image[3]!==71)throw new Error("Provider output was not PNG");
   const resultKey = key+"/result.png";
