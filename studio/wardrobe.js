@@ -25,7 +25,7 @@ const Wardrobe=(()=>{
   }
   function saveMode(){
     try{
-      if(host.hidden)localStorage.removeItem('vell.wardrobe.character');
+      if(host.hidden)localStorage.setItem('vell.wardrobe.character',characterId+'-closed');
       else localStorage.setItem('vell.wardrobe.character',characterId);
     }catch{}
   }
@@ -33,8 +33,9 @@ const Wardrobe=(()=>{
     characterId=id;
     byId('wardrobeCharacter').textContent=label;
     byId('wardrobeTrousers').hidden=id!=='male';
-    byId('recoverGarment').hidden=id!=='male'||document.documentElement.dataset.trial!=='owner';
-    if(!host.hidden){saveMode();refresh();}
+    byId('scanGarment').disabled=id!=='male';
+    byId('recoverGarment').hidden=document.documentElement.dataset.trial!=='owner';
+    saveMode();if(!host.hidden)refresh();
   }
   function clearCards(){
     for(const url of listUrls)URL.revokeObjectURL(url);
@@ -53,6 +54,15 @@ const Wardrobe=(()=>{
     }
     try{
       const data=await GarmentEngine.read(characterId);
+      if(version!==readVersion)return;
+      for(const item of data.items){
+        if(item.category==='tops'&&item.compiled?.quality==='passed'&&!item.compiled.compositionChecked){
+          try{
+            await GarmentEngine.save({...item});
+            item.compiled.compositionChecked=true;
+          }catch{}
+        }
+      }
       if(version!==readVersion)return;
       snapshot=data;
       render();
@@ -82,7 +92,7 @@ const Wardrobe=(()=>{
     for(const button of byId('wardrobeCategories').children){
       button.setAttribute('aria-pressed',String(button.dataset.category===group));
     }
-    const visible=items.filter(item=>item.category===group);
+    const visible=items.filter(item=>GarmentEngine.wearable(item,characterId));
     status(visible.length?'':'No '+categories[group][0].toLowerCase()+' saved.');
     for(const item of visible){
       const slot=categories[item.category][1];
@@ -104,14 +114,30 @@ const Wardrobe=(()=>{
       select.onclick=()=>toggle(item.id);
       const edit=document.createElement('button');
       edit.type='button';
-      edit.dataset.editGarment=item.id;
-      edit.textContent='Edit';
-      edit.setAttribute('aria-label','Edit '+item.name);
-      edit.onclick=()=>openEditor(item);
+      bindDelete(edit,item);
       card.append(select,edit);
       byId('wardrobeItems').append(card);
       if(focused?.garment===item.id)select.focus({preventScroll:true});
     }
+    const legacy=items.filter(item=>!GarmentEngine.wearable(item,'male'));
+    if(legacy.length){
+      const archive=document.createElement('details'),title=document.createElement('summary');
+      title.textContent='Previous uploads · '+legacy.length;archive.append(title);
+      for(const item of legacy){
+        const row=document.createElement('p'),del=document.createElement('button');
+        row.append(document.createTextNode(item.name+' '));bindDelete(del,item);
+        row.append(del);archive.append(row);
+      }
+      byId('wardrobeItems').append(archive);
+    }
+  }
+  function bindDelete(button,item){
+    button.type='button';button.textContent='Delete';button.setAttribute('aria-label','Delete '+item.name);
+    button.onclick=async()=>{
+      if(!window.confirm('Delete '+item.name+' from your wardrobe?'))return;
+      try{await GarmentEngine.remove(item.id);await showLook(S.look);await refresh();}
+      catch{status('Could not delete the garment.')}
+    };
   }
 
   async function toggle(id){
@@ -384,6 +410,7 @@ const Wardrobe=(()=>{
           const id=await GarmentEngine.save({name:controls.elements.namedItem('item').value,category:'tops',source,compiled});
           if(!id)throw Error('Could not save the recovered garment');
           group='tops';
+          if(characterId!=='male')pickCharacter('male');
           await GarmentEngine.toggle('male',id);
           recovery.close();
           if(mobile.matches)openSheet('');
@@ -403,7 +430,7 @@ const Wardrobe=(()=>{
     preview=byId('garmentPreview');
     setCharacter(id,label);
     if(GarmentCompiler.preview())host.querySelector('.wardrobeNote').textContent='Test garments use registered samples. Photos stay in this browser.';
-    for(const [category,[label]] of Object.entries(categories)){
+    for(const [category,[label]] of Object.entries(categories).filter(([key])=>key==='tops')){
       const button=document.createElement('button');
       button.type='button';
       button.className='opt';

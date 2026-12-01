@@ -74,7 +74,18 @@ const GarmentEngine=(()=>{
     };
   }
 
-  function save({id,name,category,source,compiled}){
+  function wearable(item,id){
+    return item.category==='tops'&&id==='male'&&item.compiled?.characterId===id&&
+      item.compiled.quality==='passed'&&item.compiled.blob instanceof Blob&&item.compiled.compositionChecked===true;
+  }
+  async function save({id,name,category,source,compiled}){
+    if(category!=='tops'||compiled?.quality!=='passed'||compiled.characterId!=='male')throw Error('A processed VELL top is required.');
+    const result=await GarmentCompiler.compose(compiled,'denim');
+    const frame=await createImageBitmap(result);
+    const valid=frame.width===1360&&frame.height===2048;
+    frame.close();
+    if(!valid)throw Error('The top could not be composed on the character.');
+    compiled={...compiled,compositionChecked:true};
     const label=name.trim();
     if(!label||!Object.hasOwn(categories,category))return Promise.reject(new Error('Enter a name and category.'));
     return transact('readwrite',(garments,outfits,finish)=>{
@@ -130,5 +141,5 @@ const GarmentEngine=(()=>{
     });
   }
 
-  return {categories,read,save,remove,toggle,setTrousers};
+  return {wearable,categories,read,save,remove,toggle,setTrousers};
 })();
