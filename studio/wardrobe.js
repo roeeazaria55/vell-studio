@@ -262,6 +262,7 @@ const Wardrobe=(()=>{
     busy=active;
     form.setAttribute('aria-busy',String(active));
     byId('retryStoredScan').disabled=active;
+    byId('checkScanStatus').disabled=active;
     for(const id of ['saveGarment','deleteGarment','closeGarment','openGarmentCamera',
       'pickGarmentGallery','nativeGarmentCamera','takeGarmentPhoto','garmentName','garmentCategory','garmentKind']){
       byId(id).disabled=active;
@@ -280,6 +281,8 @@ const Wardrobe=(()=>{
     photo=null;
     scanDraft=null;
     byId('retryStoredScan').hidden=true;
+    byId('checkScanStatus').hidden=!ownerScan();
+    byId('scanQuota').hidden=true;
     confirmDelete=false;
     byId('deleteGarment').hidden=true;
     byId('deleteGarment').textContent='Delete';
@@ -308,6 +311,7 @@ const Wardrobe=(()=>{
     }
     setBusy(false);
     dialog.showModal();
+    if(!item&&ownerScan())restoreScanStatus().catch(error=>{if(dialog.open&&!scanDraft)message(error.message)});
     if(item)showPhoto(item.source,false);
   }
   function closeEditor(){
@@ -399,37 +403,80 @@ const Wardrobe=(()=>{
     return fetch('/api/garments/experiment?'+new URLSearchParams({action,id}),options);
   }
   async function checked(response){
-    if(!response.ok)throw Error((await response.json().catch(()=>null))?.error||'The scan could not continue.');
+    if(!response.ok){
+      const payload=await response.json().catch(()=>null);
+      throw Error([payload?.error||'The scan could not continue.',payload?.diagnostics?.message,payload?.diagnostics?.providerRequestId].filter(Boolean).join(' · '));
+    }
     return response;
+  }
+  function showQuota(quota){
+    const element=byId('scanQuota');
+    element.hidden=false;
+    element.textContent=quota.remaining+' of 3 trial calls remaining';
+  }
+  async function scanStatus(id){
+    const state=await (await checked(await scanRequest('status',id))).json();
+    showQuota(state.quota);
+    byId('retryStoredScan').hidden=!state.rawReady;
+    message([state.state,state.failure,state.diagnostics?.message,state.diagnostics?.providerRequestId].filter(Boolean).join(' · '));
+    return state;
+  }
+  async function restoreScanStatus(){
+    const version=editorVersion;
+    const {cases,quota}=await (await checked(await scanRequest())).json();
+    if(version!==editorVersion||!dialog.open||busy&&!scanDraft)return;
+    showQuota(quota);
+    const id=scanDraft?.id||cases[0]?.id;
+    if(!id)return;
+    const state=await (await checked(await scanRequest('status',id))).json();
+    if(version!==editorVersion||!dialog.open||busy&&scanDraft?.id!==id)return;
+    byId('retryStoredScan').hidden=!state.rawReady;
+    message(['Last scan',state.state,state.failure,state.diagnostics?.message].filter(Boolean).join(' · '));
+    if(!scanDraft&&!photo&&(state.rawReady||!state.reserved)){
+      const original=await checked(await scanRequest('original',id));
+      const source=await original.blob();
+      if(version!==editorVersion||!dialog.open||photo)return;
+      const kind={tee:'shirt',tank:'tank',hoodie:'sweatshirt'}[state.profile];
+      if(!kind)return;
+      if(!state.reserved)await showPhoto(new File([source],'staged-garment',{type:source.type}));
+      byId('garmentKind').value=kind;
+      byId('garmentName').value=GarmentCompiler.profiles[state.profile].name;
+      scanDraft={id,source,kind,name:byId('garmentName').value};
+    }
   }
   async function processScan(source,kind,name){
     const profile={shirt:'tee',tank:'tank',sweatshirt:'hoodie'}[kind];
-    message('Preparing your garment…');
+    message('Uploading garment…');
     const id=await GarmentCompiler.stageExperiment(source,profile);
     scanDraft={id,source,kind,name};
-    byId('retryStoredScan').hidden=false;
-    let result=await scanRequest('result',id);
-    if(result.status===404){
-      const {cases,pricing}=await (await checked(await scanRequest())).json();
-      if(cases.find(row=>row.id===id)?.reserved)throw Error('This scan has already been submitted. Check the saved result again later.');
+    message('Uploaded');
+    const state=await scanStatus(id);
+    if(!state.rawReady){
+      if(state.reserved)return;
+      const {pricing}=await (await checked(await scanRequest())).json();
+      if(!state.quota.remaining)throw Error('The trial quota has been used.');
       if(!pricing.available)throw Error('The paid trial is currently unavailable.');
       if(!pricing.enabled){
         const budget=pricing.budget;
-        if(!confirm('Activate the owner trial for up to three garments with a $'+(budget/100).toFixed(2)+' USD total reservation?')){message('Your source is saved.');return;}
+        if(!confirm('Activate the owner trial for up to three garments with a $'+(budget/100).toFixed(2)+' USD total reservation?'))return;
         await checked(await scanRequest('activate','',JSON.stringify({confirmation:'I approve the first garment trial',budgetCents:budget})));
       }
       const ceiling=pricing.ceiling;
-      if(!confirm('Approve one paid image edit with a $'+(ceiling/100).toFixed(2)+' USD reservation?')){message('Ready when you are.');return;}
-      message('Processing your garment…');
-      byId('retryStoredScan').hidden=false;
-      await checked(await scanRequest('dispatch',id,JSON.stringify({confirmation:'I approve one paid image edit',ceilingCents:ceiling})));
-      result=await scanRequest('result',id);
+      if(!confirm('Approve one paid image edit with a $'+(ceiling/100).toFixed(2)+' USD reservation?'))return;
+      message('Processing · waiting for the provider…');
+      try{
+        await checked(await scanRequest('dispatch',id,JSON.stringify({confirmation:'I approve one paid image edit',ceilingCents:ceiling})));
+      }catch(error){
+        const current=await scanStatus(id).catch(()=>null);
+        if(!current?.rawReady){if(!current?.reserved)throw error;return;}
+      }
+      if(!(await scanStatus(id)).rawReady)return;
     }
-    await reviewScanResult(await (await checked(result)).blob());
+    await reviewScanResult(await (await checked(await scanRequest('result',id))).blob());
   }
   async function reviewScanResult(raw){
     byId('retryStoredScan').hidden=false;
-    message('Checking fit, transparency and alignment…');
+    message('Fitting · checking transparency and alignment…');
     const draft=scanDraft,profile={shirt:'tee',tank:'tank',sweatshirt:'hoodie'}[draft.kind];
     const compiled=await GarmentCompiler.processStored(raw,draft.kind,profile);
     const required=['neck','leftShoulder','rightShoulder','chest','waist','leftElbow','rightElbow','leftHand','rightHand'];
@@ -450,7 +497,7 @@ const Wardrobe=(()=>{
       if(!await showLook(S.look,{previewBlob:compositions[trousers],name:draft.name,trousers}))throw Error('The preview scan was interrupted.');
     }catch(error){dialog.showModal();throw error;}
     scanCandidate={...draft,compiled,comparison:compositions[trousers],trousers};
-    byId('scanReviewStatus').textContent='Review the garment on your model.';
+    byId('scanReviewStatus').textContent='Completed · review the garment on your model.';
     byId('scanReview').hidden=false;
   }
   async function finishScan(save){
@@ -646,14 +693,16 @@ const Wardrobe=(()=>{
     byId('closeGarment').onclick=closeEditor;
     byId('acceptScan').onclick=()=>finishScan(true);
     byId('rejectScan').onclick=()=>finishScan(false);
+    byId('checkScanStatus').onclick=()=>restoreScanStatus().catch(error=>message(error.message));
     byId('retryStoredScan').onclick=async()=>{
       if(busy||!scanDraft)return;
       setBusy(true);
       try{
         scanDraft={...scanDraft,kind:byId('garmentKind').value,name:byId('garmentName').value.trim()||scanDraft.name};
+        if(!(await scanStatus(scanDraft.id)).rawReady)return;
         const result=await checked(await scanRequest('result',scanDraft.id));
         await reviewScanResult(await result.blob());
-      }catch(error){message('Saved result unavailable or could not be fitted. '+error.message)}
+      }catch(error){message('Failed to fit the saved result. '+error.message)}
       finally{setBusy(false);}
     };
     byId('openGarmentCamera').onclick=startCamera;

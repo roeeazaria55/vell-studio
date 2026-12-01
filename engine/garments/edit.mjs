@@ -253,9 +253,13 @@ export async function qualityExperiment(request,env,owner,texture){
   const query=(sql,...values)=>env.DB.prepare(sql).bind(...values);
 
   const prefix=key=>"quality/"+encodeURIComponent(owner)+"/"+key+"/";
+  const quota=async()=>{
+    const used=await query("SELECT COUNT(*) AS total, COALESCE(SUM(first_trial),0) AS trial FROM quality_experiment WHERE reserved IS NOT NULL").first();
+    return {used:used.trial,remaining:Math.max(0,Math.min(3-used.trial,5-used.total))};
+  };
   if(request.method==="GET"&&!id){
     const rows=await query("SELECT * FROM quality_experiment WHERE owner=? ORDER BY created DESC",owner).all();
-    return json(200,{cases:rows.results,pricing:await experimentPricing(env,owner,query)});
+    return json(200,{cases:rows.results,pricing:await experimentPricing(env,owner,query),quota:await quota()});
   }
   if(request.method==="POST"&&action==="activate"){
     const pricing=await experimentPricing(env,owner,query);
@@ -283,6 +287,16 @@ export async function qualityExperiment(request,env,owner,texture){
   const row=await query("SELECT * FROM quality_experiment WHERE owner=? AND id=?",owner,id).first();
   if(!row)return json(404,{error:"Experiment case not found"});
   const key=prefix(id);
+  if(request.method==="GET"&&action==="status"){
+    const rawReady=Boolean(await env.BUCKET.head(key+"result"));
+    const uncertain=Boolean(row.reserved&&!row.completed&&Date.now()-row.reserved>240000);
+    const review=JSON.parse(row.review_json||"null");
+    const state=rawReady?(review?.decision==="passed"?"Completed":"Result ready"):
+      row.failure||row.completed||uncertain?"Failed":row.reserved?"Processing":"Awaiting approval";
+    return json(200,{id,profile:row.profile,state,rawReady,uncertain,reserved:Boolean(row.reserved),
+      failure:row.failure||(uncertain?"The provider result is unconfirmed. No additional call will be sent.":null),
+      diagnostics:JSON.parse(row.dispatch_json||"null"),quota:await quota()});
+  }
   if(request.method==="GET"&&["original","result","layer","comparison"].includes(action)){
     const object=await env.BUCKET.get(key+action);
     if(!object)return json(404,{error:"Image not stored"});
@@ -317,6 +331,11 @@ export async function qualityExperiment(request,env,owner,texture){
     return json(400,{error:"Explicit approval of the current case ceiling is required"});
   const source=await env.BUCKET.get(key+"original"),ref=texture?.("/studio/assets/male/base.webp");
   if(!source||!ref)return json(409,{error:"Source image or pose reference is unavailable"});
+  const suffix={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"}[row.mime];
+  if(!suffix)return json(400,{error:"The source image format is unsupported"});
+  const bytes=await source.arrayBuffer();
+  const garment=new File([bytes],"garment."+suffix,{type:row.mime});
+  if(!await photoBytes(garment))return json(400,{error:"The saved source does not match its image format"});
   const prompt="Fit the "+experimentProfiles[row.profile]+" from image two onto the exact pose shown in image one. Preserve the garment cut, texture, logos and seams. Return only the aligned upper body with visible neck, arms and hands, on transparent alpha. Exclude the head, trousers, shoes and scenery. Keep the original camera and full canvas registration.";
   const started=Date.now();
   // Reserve before the network call. A failed or ambiguous dispatch consumes the reservation.
@@ -330,18 +349,28 @@ export async function qualityExperiment(request,env,owner,texture){
   if(!reserved)return json(409,{error:"Case or profile already dispatched, or experiment quota exhausted"});
   const body=new FormData(),requestId=crypto.randomUUID();
   body.append("image[]",new File([ref],"reference.webp",{type:"image/webp"}));
-  body.append("image[]",new File([await source.arrayBuffer()],"garment",{type:row.mime}));
+  body.append("image[]",garment);
   for(const [name,value] of Object.entries({model:MODEL,prompt,n:"1",quality:"medium",input_fidelity:"high",background:"transparent",output_format:"png",size:"1024x1536"}))body.set(name,value);
+  let phase="provider_dispatch",diagnostics={clientRequestId:requestId};
   try{
     const {response,body:result}=await providerFetch("/v1/images/edits",{method:"POST",headers:providerHeaders(env,requestId),body},TIMEOUT_MS);
+    diagnostics={...diagnostics,...providerDiagnostics(response,result)};
+    phase="provider_response";
+    if(!response.ok&&result?.error?.message)diagnostics.message=safeTransportError(Error(result.error.message),env);
     if(!response.ok)throw Error("Provider HTTP "+response.status);
     const png=Uint8Array.from(atob(result.data[0].b64_json),c=>c.charCodeAt(0));
     if(png[0]!==137||png[1]!==80||png[2]!==78||png[3]!==71)throw Error("Provider output was not PNG");
+    phase="raw_storage";
     await env.BUCKET.put(key+"result",png);
-    await query("UPDATE quality_experiment SET completed=?,provider_id=?,usage_json=?,failure=NULL WHERE owner=? AND id=?",Date.now(),response.headers.get("x-request-id"),JSON.stringify(result.usage||null),owner,id).run();
+    phase="recording_result";
+    await query("UPDATE quality_experiment SET completed=?,provider_id=?,usage_json=?,failure=NULL,dispatch_json=? WHERE owner=? AND id=?",Date.now(),diagnostics.providerRequestId,JSON.stringify(result.usage||null),JSON.stringify({...diagnostics,phase:"stored"}),owner,id).run();
     return json(200,{stored:true});
   }catch(error){
-    await query("UPDATE quality_experiment SET completed=?,failure=? WHERE owner=? AND id=?",Date.now(),safeTransportError(error,env),owner,id).run();
-    return json(502,{error:"Dispatch failed. Automatic retries are disabled."});
+    const reason=safeTransportError(error,env);
+    const failure=phase==="raw_storage"?"Provider output received, but raw storage failed":phase==="recording_result"?"Raw output stored, but the case record could not be updated":reason;
+    diagnostics={...diagnostics,phase};
+    await query("UPDATE quality_experiment SET completed=?,failure=?,provider_id=?,dispatch_json=? WHERE owner=? AND id=?",Date.now(),failure,diagnostics.providerRequestId||null,JSON.stringify(diagnostics),owner,id).run();
+    console.warn("VELL experiment failed",{id,phase,...diagnostics});
+    return json(502,{error:failure,diagnostics});
   }
 }
