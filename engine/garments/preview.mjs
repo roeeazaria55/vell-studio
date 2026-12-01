@@ -1,9 +1,18 @@
 // The build supplies the studio directly from the preview branch's index.html and studio/.
 const studioFiles = /* studio-files */ {};
+const studioTextures = /* studio-textures */ {};
+export function studioTexture(path){
+  if(Object.hasOwn(studioTextures,path)){
+    return Uint8Array.from(atob(studioTextures[path]),c=>c.charCodeAt(0));
+  }
+  return null;
+}
 export function preview(request,allowed){
   const path=new URL(request.url).pathname;
-  if(path.startsWith('/studio/assets/male/') && /^\/studio\/assets\/male\/[a-z-]+\.webp$/.test(path))
-    return Response.redirect("https://roeeazaria55.github.io/vell-studio"+path,302);
+  if(Object.hasOwn(studioTextures,path)){
+    const bytes=studioTexture(path);
+    return new Response(bytes,{headers:{"Content-Type":"image/webp","Cache-Control":"private, max-age=3600","X-Content-Type-Options":"nosniff"}});
+  }
   const file=path==='/preview'?'/index.html':path;
   if(!Object.hasOwn(studioFiles,file))return new Response(null,{status:404});
   const type=file.endsWith('.html')?'text/html':file.endsWith('.css')?'text/css':'application/javascript';

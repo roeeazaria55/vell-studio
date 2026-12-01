@@ -74,7 +74,7 @@ const GarmentEngine=(()=>{
     };
   }
 
-  function save({id,name,category,source}){
+  function save({id,name,category,source,compiled}){
     const label=name.trim();
     if(!label||!Object.hasOwn(categories,category))return Promise.reject(new Error('Enter a name and category.'));
     return transact('readwrite',(garments,outfits,finish)=>{
@@ -83,7 +83,7 @@ const GarmentEngine=(()=>{
         if(existing&&category!==existing.category)clearReferences(outfits,id,existing.category);
         garments.put({
           id:existing?.id||crypto.randomUUID(),name:label,category,
-          source:source||existing.source,createdAt:existing?.createdAt||Date.now()
+          source:source||existing.source,compiled:compiled||(!source&&existing?.category===category?existing.compiled:null),updatedAt:Date.now(),createdAt:existing?.createdAt||Date.now()
         });
         finish(true);
       }
@@ -122,5 +122,12 @@ const GarmentEngine=(()=>{
     });
   }
 
-  return {categories,read,save,remove,toggle};
+  function setTrousers(characterId,trousers){
+    return transact('readwrite',(_garments,outfits)=>{
+      const request=outfits.get(characterId);
+      request.onsuccess=()=>outfits.put({...request.result||emptyOutfit(characterId),trousers});
+    });
+  }
+
+  return {categories,read,save,remove,toggle,setTrousers};
 })();

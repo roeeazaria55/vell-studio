@@ -74,3 +74,34 @@ test("health rate limit preserves CORS and bounds counter storage", async () => 
   assert.equal(blocked.headers.get("Access-Control-Allow-Origin"), origin);
   assert.equal((await sites(health("192.0.2.2"))).status, 429);
 });
+
+test("garment compiler requires trusted owner, same origin and an explicit paid switch", async () => {
+  const {createHandler} = await import("./handler.mjs");
+  const sites = createHandler({sites:true});
+  const env = {VELL_TRIAL_OWNER_EMAIL:"owner@example.test",VELL_TRIAL_MODE:"single-test",
+    OPENAI_API_KEY:"test-only-sentinel",DB:{},BUCKET:{}};
+  const upload = (email,origin,consent="yes",photo=new File(["bad"],"test.png",{type:"image/png"})) => {
+    const form = new FormData();
+    form.set("stage","compile");
+    form.set("modelId","male");
+    form.set("category","shirt");
+    form.set("consent",consent);
+    form.set("garment",photo);
+    return new Request("https://engine.example/api/garments/edit", {method:"POST",body:form,
+      headers:{Origin:origin,"Content-Length":"1024","oai-authenticated-user-id":"owner",
+        "oai-authenticated-user-email":email}});
+  };
+  const owner = "owner@example.test", same = "https://engine.example";
+  assert.equal((await handle(upload(owner,same),env)).status,401);
+  assert.equal((await sites(upload("other@example.test",same),env)).status,401);
+  assert.equal((await sites(upload(owner,"https://other.test"),env)).status,403);
+  const disabled = await sites(upload(owner,same),env);
+  assert.equal(disabled.status,503);
+  assert.equal((await disabled.json()).error,"trial_disabled");
+  assert.ok(disabled.headers.get("X-Request-Id"));
+  env.VELL_ENABLE_PAID_EDITS="approved";
+  assert.equal((await sites(upload(owner,same,"no"),env)).status,400);
+  const invalid = await sites(upload(owner,same),env);
+  assert.equal(invalid.status,400);
+  assert.equal((await invalid.json()).error,"unsupported_photo");
+});

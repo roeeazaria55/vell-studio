@@ -1,4 +1,4 @@
-import {preview} from "./garments/preview.mjs";
+import {preview,studioTexture} from "./garments/preview.mjs";
 import {editGarment,reconcileLegacy} from "./garments/edit.mjs";
 const DEFAULT_ORIGIN = "https://roeeazaria55.github.io";
 const WINDOW_MS = 60_000;
@@ -43,10 +43,15 @@ export function createHandler({sites = false, now, maxKeys} = {}) {
       return preview(request, trialOwner);
     }
     if (url.pathname === "/api/garments/edit") {
+      const requestId=crypto.randomUUID(), started=Date.now();
       try {
-        return await editGarment(request, env, trialOwner && request.headers.get("oai-authenticated-user-id"));
-      } catch {
-        return response(503, {error:"garment_processing_unavailable"});
+        const result=await editGarment(request, env, trialOwner && request.headers.get("oai-authenticated-user-id"),requestId,studioTexture);
+        result.headers.set("X-Request-Id",requestId);
+        if(result.status>=400)console.warn("VELL garment request",{requestId,status:result.status,ms:Date.now()-started});
+        return result;
+      } catch(error) {
+        console.error("VELL garment request failed",{requestId,type:error?.name,ms:Date.now()-started});
+        return response(503, {error:"garment_processing_unavailable",requestId},null,{"X-Request-Id":requestId});
       }
     }
     if (url.pathname === "/api/session") {

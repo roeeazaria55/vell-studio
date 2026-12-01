@@ -46,6 +46,7 @@
 <section id="wardrobe" hidden aria-label="My wardrobe">
 <button id="scanGarment" class="outline">SCAN GARMENT</button>
 <p class="wardrobeNote">Select items to build an outfit.</p>
+<div id="wardrobeTrousers" class="opts" role="group" aria-label="Trousers" hidden></div>
 <details id="wardrobeSelection"><summary>Current outfit <span id="wardrobeCharacter"></span></summary><ul id="wardrobeSlots"></ul></details>
 <div id="wardrobeCategories" role="group" aria-label="Garment category"></div>
 <p id="wardrobeStatus" role="status"></p>
@@ -102,10 +103,12 @@
 <input type="file" id="garmentGalleryInput" accept="image/*" hidden>
 <label for="garmentName">Item name</label><input id="garmentName" required maxlength="80">
 <label for="garmentCategory">Category</label><select id="garmentCategory" required></select>
+<label id="garmentKindLabel" for="garmentKind" hidden>Top type</label><select id="garmentKind" hidden></select>
 <p id="garmentMessage" role="status"></p>
-<footer><button type="button" class="opt" id="deleteGarment" hidden>Delete</button><button type="submit" class="opt" id="saveGarment" disabled>Save garment</button></footer>
+<footer><button type="button" class="opt" id="deleteGarment" hidden>Delete</button><button type="submit" class="opt" id="saveGarment" disabled>ADD TO WARDROBE</button></footer>
 </form></dialog>
 <script defer src="studio/garment-engine.js"></script>
+<script defer src="studio/garment-compiler.js"></script>
 <script defer src="studio/wardrobe.js"></script>
 <script defer src="studio/trial.js"></script>
 <script defer src="studio/app.js"></script>
