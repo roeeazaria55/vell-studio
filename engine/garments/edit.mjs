@@ -115,6 +115,26 @@ export async function compilerReadiness(request,env,owner){
   return json(result.modelAvailable&&result.databaseReady&&result.storageReady?200:503,result);
 }
 
+export async function recoverGarment(request,env,ownerId){
+  if(request.method!=="GET")return json(405,{error:"get_required"});
+  const part=new URL(request.url).searchParams.get("image")||"result";
+  const token=request.headers.get("X-Vell-Recovery");
+  const diagnostic=part==="result"&&env.VELL_RECOVERY_TOKEN&&token===env.VELL_RECOVERY_TOKEN;
+  if(!ownerId&&!diagnostic)return json(401,{error:"sign_in_required"});
+  if(part!=="original"&&part!=="result")return json(400,{error:"invalid_image"});
+  const query="SELECT input_digest,result_key FROM garment_trial_calls WHERE operation='compiler' AND state='completed'";
+  const row=ownerId
+    ? await env.DB.prepare(query+" AND user_id=? ORDER BY id DESC LIMIT 1").bind(ownerId).first()
+    : await env.DB.prepare(query+" ORDER BY id DESC LIMIT 1").first();
+  if(!row?.result_key)return json(404,{error:"No completed garment is available"});
+  const object=await env.BUCKET.get(part==="result"?row.result_key:row.input_digest+"/original");
+  if(!object)return json(404,{error:"The saved image is missing from storage"});
+  return new Response(object.body,{headers:{
+    "Content-Type":part==="result"?"image/png":object.httpMetadata?.contentType||"application/octet-stream",
+    "Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"
+  }});
+}
+
 export async function editGarment(request, env, userId, requestId = crypto.randomUUID(), referenceImage) {
   if (!userId) return json(401,{error:"sign_in_required"});
   if (request.method !== "POST") return json(405,{error:"post_required"});

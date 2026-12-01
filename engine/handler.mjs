@@ -1,5 +1,5 @@
 import {preview,studioTexture} from "./garments/preview.mjs";
-import {editGarment,reconcileLegacy,compilerReadiness} from "./garments/edit.mjs";
+import {editGarment,reconcileLegacy,compilerReadiness,recoverGarment} from "./garments/edit.mjs";
 const DEFAULT_ORIGIN = "https://roeeazaria55.github.io";
 const WINDOW_MS = 60_000;
 
@@ -43,6 +43,9 @@ export function createHandler({sites = false, now, maxKeys} = {}) {
       return preview(request, trialOwner);
     }
     if (sites&&url.pathname === "/api/garments/readiness") return compilerReadiness(request,env,trialOwner);
+    if (sites&&url.pathname === "/api/garments/recovery"){
+      return recoverGarment(request,env,trialOwner&&request.headers.get("oai-authenticated-user-id"));
+    }
     if (url.pathname === "/api/garments/edit") {
       const requestId=crypto.randomUUID(), started=Date.now();
       try {
