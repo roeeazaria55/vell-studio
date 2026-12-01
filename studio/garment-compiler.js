@@ -22,6 +22,7 @@ const GarmentCompiler=(()=>{
   const png=canvas=>new Promise((resolve,reject)=>canvas.toBlob(
     blob=>blob?resolve(blob):reject(Error('Could not encode the garment layer')),'image/png'));
   async function image(source){
+    if(source instanceof Blob&&typeof createImageBitmap==='function')return createImageBitmap(source);
     const url=source instanceof Blob?URL.createObjectURL(source):source;
     try{
       const result=new Image();

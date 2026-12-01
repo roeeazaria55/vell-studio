@@ -64,13 +64,17 @@ const Wardrobe=(()=>{
         }
       }
       if(version!==readVersion)return;
+      const importButton=byId('importWardrobe');
+      if(GarmentEngine.localItems&&document.documentElement.dataset.trial!=='signin'){
+        importButton.hidden=!(await GarmentEngine.localItems().catch(()=>[])).length;
+      }
       snapshot=data;
       render();
     }catch(error){
       if(version!==readVersion)return;
       clearCards();
       byId('wardrobeSlots').replaceChildren();
-      status('Wardrobe storage is unavailable in this browser.');
+      status(error.message);
     }
   }
   function render(){
@@ -102,7 +106,8 @@ const Wardrobe=(()=>{
       const select=document.createElement('button');
       select.type='button';
       select.dataset.garment=item.id;
-      select.setAttribute('aria-pressed',String(selected));
+      const shown=byId('figs').lastElementChild;
+      select.setAttribute('aria-pressed',String(selected&&shown?.dataset.wornId===item.id&&!shown.classList.contains('in')));
       const img=document.createElement('img');
       img.alt='';
       img.loading='lazy';
@@ -140,15 +145,24 @@ const Wardrobe=(()=>{
     };
   }
 
-  async function toggle(id){
+  let rendering=false;
+  async function equip(patch){
+    if(rendering)throw Error('Wait for the current scan to finish.');
+    rendering=true;
     try{
-      const idAtClick=characterId;
-      await GarmentEngine.toggle(idAtClick,id);
-      if(idAtClick===characterId){
-        await showLook(S.look);
-        await refresh();
-      }
-    }catch(error){status('The selection could not be saved. Try again.')}
+      const model=characterId,data=await GarmentEngine.read(model);
+      const outfit={...data.outfit,...patch};
+      if(outfit.topId&&!data.items.some(item=>item.id===outfit.topId&&GarmentEngine.wearable(item,model)))throw Error('Wearable layer is unavailable');
+      if(!await showLook(S.look,{items:data.items,outfit})||model!==characterId)throw Error('The scan was interrupted. Select the garment again.');
+      if(Object.hasOwn(patch,'topId'))await GarmentEngine.setTop(model,patch.topId);
+      else await GarmentEngine.setTrousers(model,patch.trousers);
+      await refresh();
+    }catch(error){await showLook(S.look);throw error}
+    finally{rendering=false}
+  }
+  async function toggle(id){
+    try{await equip({topId:snapshot.outfit.topId===id?null:id})}
+    catch(error){status(error.message);toast(error.message)}
   }
 
   function stopCamera(){
@@ -411,7 +425,7 @@ const Wardrobe=(()=>{
           if(!id)throw Error('Could not save the recovered garment');
           group='tops';
           if(characterId!=='male')pickCharacter('male');
-          await GarmentEngine.toggle('male',id);
+          await equip({topId:id});
           recovery.close();
           if(mobile.matches)openSheet('');
           await showLook(S.look);
@@ -453,10 +467,8 @@ const Wardrobe=(()=>{
       button.onclick=async()=>{
         if(characterId!=='male')return;
         try{
-          await GarmentEngine.setTrousers('male',key);
-          if(characterId==='male')await showLook(S.look);
-          await refresh();
-        }catch{status('Could not save the trousers. Try again.')}
+          await equip({trousers:key});
+        }catch(error){status(error.message);toast(error.message)}
       };
       byId('wardrobeTrousers').append(button);
     }
@@ -464,6 +476,14 @@ const Wardrobe=(()=>{
     byId('garmentCategory').onchange=showKind;
     byId('showLooks').onclick=showLooks;
     byId('showWardrobe').onclick=()=>setMode(true);
+    byId('wardrobeLogin').hidden=document.documentElement.dataset.trial!=='signin';
+    byId('importWardrobe').onclick=async event=>{
+      if(!confirm('Move validated tops from this browser into your signed-in account?'))return;
+      event.currentTarget.disabled=true;
+      try{for(const item of await GarmentEngine.localItems())await GarmentEngine.importItem(item);await refresh()}
+      catch(error){status(error.message)}
+      finally{byId('importWardrobe').disabled=false}
+    };
     byId('scanGarment').onclick=()=>openEditor();
     byId('recoverGarment').onclick=recoverSaved;
     for(const edge of edges)byId('crop'+edge).oninput=updateCrop;
@@ -478,7 +498,13 @@ const Wardrobe=(()=>{
     byId('deleteGarment').onclick=remove;
     form.onsubmit=submit;
     dialog.addEventListener('cancel',event=>{event.preventDefault();closeEditor()});
-    window.addEventListener('focus',refresh);
+    async function sync(){
+      if(rendering||document.hidden)return;
+      await showLook(S.look);
+      await refresh();
+    }
+    window.addEventListener('focus',sync);
+    document.addEventListener('visibilitychange',sync);
     window.addEventListener('pagehide',()=>{stopCamera();if(!busy)setBusy(false)});
   }
 

@@ -110,45 +110,48 @@ function fig(index,model){
   return el;
 }
 let wipeInProgress=Promise.resolve();
-async function showLook(index){
+async function showLook(index,proposal){
   const model=character(), token=++lookToken;
   try {
     let composition;
     if(model.id==='male'){
-      const {items,outfit}=await GarmentEngine.read(model.id).catch(()=>({items:[],outfit:{}}));
+      const {items,outfit}=proposal||await GarmentEngine.read(model.id);
       const item=items.find(item=>item.id===outfit.topId&&GarmentEngine.wearable(item,model.id));
       if(item||outfit.trousers){
         const key='wardrobe:'+JSON.stringify([item?.id,item?.compiled&&item.updatedAt,outfit.trousers||'denim']);
         if(token!==lookToken)return;
-        if($('figs').lastElementChild?.dataset.key===key)return;
-        composition={key,blob:await GarmentCompiler.compose(item?.compiled,outfit.trousers||'denim')};
+        if($('figs').lastElementChild?.dataset.key===key){await wipeInProgress;return token===lookToken&&$('figs').lastElementChild?.dataset.key===key}
+        composition={key,id:item?.id,blob:await GarmentCompiler.compose(item?.compiled,outfit.trousers||'denim')};
       }
     }
     if(!composition)await Characters.decode(model,index);
     await wipeInProgress;
     if(token!==lookToken)return;
     const key=composition?.key||lookKey(index,model);
-    if($('figs').lastElementChild?.dataset.key===key)return;
+    if($('figs').lastElementChild?.dataset.key===key)return true;
     const incoming=fig(index,model);
     if(composition){
-      const url=URL.createObjectURL(composition.blob);
-      try{
-        const decoded=new Image();
-        decoded.src=url;
-        await decoded.decode();
-        await wipeInProgress;
-        if(token!==lookToken){URL.revokeObjectURL(url);return}
-      }catch(error){URL.revokeObjectURL(url);throw error}
+      const bitmap=await createImageBitmap(composition.blob);
+      const visible=document.createElement('canvas');
+      visible.width=bitmap.width;visible.height=bitmap.height;
+      try{visible.getContext('2d').drawImage(bitmap,0,0)}finally{bitmap.close()}
+      await wipeInProgress;
+      if(token!==lookToken)return false;
+      Object.assign(visible.style,{position:'absolute',inset:'0',width:'100%',height:'100%',objectFit:'contain'});
+      incoming.append(visible);
       incoming.dataset.key=key;
-      incoming.dataset.blob=url;
-      incoming.style.backgroundImage='url("'+url+'")';
-      incoming.style.setProperty('--asset',incoming.style.backgroundImage);
+      incoming.dataset.wornId=composition.id||'';
+      incoming.style.backgroundImage='none';
+      incoming.style.setProperty('--asset','url("'+asset(index,1000,model)+'")');
     }
     installFigure(incoming);
+    await wipeInProgress;
+    return token===lookToken&&incoming===$('figs').lastElementChild;
   } catch(error){
     if(token===lookToken){
       console.warn('VELL asset unavailable:',lookKey(index,model),error);
-      toast('This look could not load');
+      toast('Render failed · '+error.message);
+      if(proposal)throw error;
     }
     return;
   }

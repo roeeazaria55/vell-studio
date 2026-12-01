@@ -15,7 +15,7 @@ for(const name of await readdir(new URL("studio/assets/male/",root))){
   }
 }
 const parts=[];
-for(const path of ["garments/edit.mjs","garments/preview.mjs","handler.mjs"]){
+for(const path of ["garments/wardrobe.mjs","garments/edit.mjs","garments/preview.mjs","handler.mjs"]){
   let source=await readFile(new URL(path,import.meta.url),"utf8");
   source=source.replace(/^import .* from "\.\/garments\/.*";$/gm,"")
     .replace("/* studio-files */ {}",()=>JSON.stringify(files))

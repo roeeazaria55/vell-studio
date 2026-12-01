@@ -1,3 +1,4 @@
+import {personalWardrobe} from "./garments/wardrobe.mjs";
 import {preview,studioTexture} from "./garments/preview.mjs";
 import {editGarment,reconcileLegacy,compilerReadiness,recoverGarment} from "./garments/edit.mjs";
 const DEFAULT_ORIGIN = "https://roeeazaria55.github.io";
@@ -37,6 +38,7 @@ export function createHandler({sites = false, now, maxKeys} = {}) {
     const url = new URL(request.url);
     const allowedOrigin = env.VELL_ALLOWED_ORIGIN || DEFAULT_ORIGIN;
 
+    if(url.pathname==="/api/wardrobe")return personalWardrobe(request,env,sites&&request.headers.get("oai-authenticated-user-id"));
     const trialOwner = Boolean(sites && request.headers.get("oai-authenticated-user-id") && env.VELL_TRIAL_OWNER_EMAIL && request.headers.get("oai-authenticated-user-email")?.toLowerCase() === env.VELL_TRIAL_OWNER_EMAIL.toLowerCase());
     if ((url.pathname === "/preview" || url.pathname.startsWith("/studio/")) && request.method === "GET") {
       if(url.pathname==="/preview" && env.DB && env.BUCKET) await reconcileLegacy(env).catch(()=>console.error("Legacy storage inspection unavailable"));
