@@ -192,7 +192,7 @@ const GarmentEngine=(()=>{
       const cut=row.kind==='sweatshirt'?{y:253,left:121,right:235,hand:319}:{y:254,left:122,right:233,hand:319};
       return {...row,account:data.account,category:'tops',updatedAt:row.created,compiled:{...row.metadata,kind:row.kind,characterId:'male',rig:'vell-male-athletic-v1',quality:'passed',compositionChecked:true,upperPlate:true,cut}};
     });
-    return {items,outfit:{...emptyOutfit(characterId),...(characterId==='male'?data.outfit:{})}};
+    return {items,selection:data.selection,library:data.library,account:data.account,outfit:{...emptyOutfit(characterId),...(characterId==='male'?data.outfit:{})}};
   }
   async function cloudSave({name,source,compiled}){
     if(compiled?.quality!=='passed'||compiled.characterId!=='male')throw Error('A processed top is required');
@@ -207,9 +207,13 @@ const GarmentEngine=(()=>{
   }
   async function changeOutfit(patch){
     await api('',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(patch)});
-    if(manifest)Object.assign(manifest.outfit,patch);
+    if(manifest){
+      if(patch.selection)manifest.selection=patch.selection;
+      else if(patch.library)manifest.library=patch.library;
+      else Object.assign(manifest.outfit,patch);
+    }
   }
-  if(hosted)return {layer:async item=>({...item.compiled,blob:await asset(item.account,item.id,"layer")}),wearable,categories,read:cloudRead,save:cloudSave,remove:async id=>{await api('?id='+encodeURIComponent(id),{method:'DELETE'});fetchedAt=-Infinity;},invalidate:()=>{fetchedAt=-Infinity},
+  if(hosted)return {saveOutfit:changeOutfit,studio:changeOutfit,layer:async item=>({...item.compiled,blob:await asset(item.account,item.id,"layer")}),wearable,categories,read:cloudRead,save:cloudSave,remove:async id=>{await api('?id='+encodeURIComponent(id),{method:'DELETE'});fetchedAt=-Infinity;},invalidate:()=>{fetchedAt=-Infinity},
     setTop:(_character,id)=>changeOutfit({topId:id}),setTrousers:(_character,trousers)=>changeOutfit({trousers}),
     localItems:async()=>(await read('male')).items.filter(item=>item.compiled?.quality==='passed'),
     importItem:async item=>{await cloudSave(item);await remove(item.id)}};

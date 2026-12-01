@@ -177,8 +177,15 @@ const Wardrobe=(()=>{
       const outfit={...data.outfit,...patch};
       if(outfit.topId&&!data.items.some(item=>item.id===outfit.topId&&GarmentEngine.wearable(item,model)))throw Error('Wearable layer is unavailable');
       if(!await showLook(S.look,{items:data.items,outfit})||model!==characterId)throw Error('The scan was interrupted. Select the garment again.');
-      if(Object.hasOwn(patch,'topId'))await GarmentEngine.setTop(model,patch.topId);
-      else await GarmentEngine.setTrousers(model,patch.trousers);
+      if(GarmentEngine.saveOutfit)await GarmentEngine.saveOutfit(patch);
+      else{
+        if(Object.hasOwn(patch,'topId'))await GarmentEngine.setTop(model,patch.topId);
+        if(Object.hasOwn(patch,'trousers'))await GarmentEngine.setTrousers(model,patch.trousers);
+      }
+      S.activeSource='wardrobe';
+      S.wardrobeSnapshot={topId:outfit.topId,trousers:outfit.trousers||'denim'};
+      OutfitController.persist({source:'wardrobe',characterId:model,look:S.look});
+      commit();
       await refresh();
     }catch(error){trace(error.message,true);throw error}
     finally{
@@ -548,5 +555,5 @@ const Wardrobe=(()=>{
     window.addEventListener('pagehide',()=>{stopCamera();if(!busy)setBusy(false)});
   }
 
-  return {trace,composite,afterScan:callback=>{afterScan=callback},busy:()=>rendering,init,setCharacter,showLooks,showWardrobe:()=>setMode(true),isOpen:()=>!host.hidden};
+  return {restore:outfit=>equip({topId:outfit.topId,trousers:outfit.trousers||'denim'}),trace,composite,afterScan:callback=>{afterScan=callback},busy:()=>rendering,init,setCharacter,showLooks,showWardrobe:()=>setMode(true),isOpen:()=>!host.hidden};
 })();

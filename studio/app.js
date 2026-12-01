@@ -49,6 +49,7 @@ function openSheet(sheet){
   indicators();
 }
 function loadLibrary(){
+  if(GarmentEngine.studio)return [];
   try{
     const saved=JSON.parse(localStorage.getItem(libraryKey)||'[]');
     if(Array.isArray(saved))return saved.filter(item=>item && typeof item==='object');
@@ -56,6 +57,7 @@ function loadLibrary(){
   return [];
 }
 function persistLibrary(){
+  if(GarmentEngine.studio)return;
   try{localStorage.setItem(libraryKey,JSON.stringify(S.saved))}
   catch(error){console.warn('VELL library could not persist',error);toast('Library available for this session only')}
 }
@@ -87,6 +89,7 @@ function applySnapshot(snapshot){
   if(Wardrobe.busy()){Wardrobe.afterScan(()=>applySnapshot(snapshot));return;}
   const previous=S.characterId;
   S=normalizeSnapshot(snapshot);
+  S.activeSource=S.activeSource||'catalog';
   clearInterval(shuffleTimer);
   cancelRandomize();
   openGroup=null;
@@ -97,7 +100,8 @@ function applySnapshot(snapshot){
     Wardrobe.setCharacter(character().id,character().label);
   }
   renderAll();
-  showLook(S.look);
+  if(S.activeSource==='wardrobe'&&S.wardrobeSnapshot?.topId)Wardrobe.restore(S.wardrobeSnapshot).catch(error=>toast(error.message));
+  else showLook(S.look).then(shown=>{if(shown)OutfitController.persist({source:S.activeSource,characterId:S.characterId,look:S.look})});
   if(tab==='STORY')typeStory();
 }
 function rescan(){if($('figs').lastElementChild?.classList.contains('in'))return;startScan()}
@@ -111,6 +115,18 @@ function fig(index,model){
   el.dataset.key=lookKey(index,model);
   return el;
 }
+const OutfitController={
+  requestedOutfit:null,displayedOutfit:null,persistedOutfit:null,
+  writes:Promise.resolve(),
+  persist(selection){
+    if(!GarmentEngine.studio||document.documentElement.dataset.trial==='signin')return;
+    this.writes=this.writes.catch(()=>{}).then(async()=>{
+      await GarmentEngine.studio({selection});
+      this.persistedOutfit=selection;
+    });
+    this.writes.catch(error=>toast(error.message));
+  }
+};
 let wipeInProgress=Promise.resolve();
 async function showLook(index,proposal){
   if(!proposal&&Wardrobe.busy())return false;
@@ -119,9 +135,14 @@ async function showLook(index,proposal){
     const started=performance.now();
     let composition;
     let warm;
-    if(model.id==='male'){
+    const source=proposal?'wardrobe':S.activeSource||'catalog';
+    const selection={source,characterId:model.id,look:index};
+    OutfitController.requestedOutfit=selection;
+    if(model.id==='male'&&source==='wardrobe'){
       const {items,outfit}=proposal||await GarmentEngine.read(model.id);
+
       const item=items.find(item=>item.id===outfit.topId&&GarmentEngine.wearable(item,model.id));
+      selection.wardrobeOutfit={topId:item?.id||null,trousers:outfit.trousers||'denim',version:item?.updatedAt,rig:item?.compiled?.rig,name:item?.name};
       if(item||outfit.trousers){
         const bottom=outfit.trousers||'denim';
         const cacheKey=trousers=>JSON.stringify([item?.account||'local',model.id,item?.compiled?.rig||'base',item?.id,item?.updatedAt,trousers,1]);
@@ -165,7 +186,7 @@ async function showLook(index,proposal){
     installFigure(incoming);
     await wipeInProgress;
     const shown=token===lookToken&&incoming===$('figs').lastElementChild;
-    if(shown)warm?.();
+    if(shown){OutfitController.displayedOutfit=selection;renderLookUI();warm?.();}
     return shown;
   } catch(error){
     if(token===lookToken){
@@ -198,7 +219,15 @@ function installFigure(incoming){
     incoming.addEventListener('animationend',onEnd);
   });
 }
-function pickLook(i,save=true){if(Wardrobe.busy()){Wardrobe.afterScan(()=>pickLook(i,save));return;}if(i===S.look)return;S.look=i;openGroup=null;renderLookUI();showLook(i);if(save)commit()}
+function pickLook(i,save=true){
+  if(Wardrobe.busy()){Wardrobe.afterScan(()=>pickLook(i,save));return;}
+  if(!character().looks[i])return;
+  if(i===S.look&&S.activeSource==='catalog')return;
+  S.activeSource='catalog';S.look=i;openGroup=null;
+  renderLookUI();
+  showLook(i).then(shown=>{if(shown)OutfitController.persist({source:'catalog',characterId:character().id,look:i})});
+  if(save)commit();
+}
 function faceCrop(el,px){
   const {width,height,x,y,size}=character().face;
   const ratio=px/size;
@@ -211,9 +240,15 @@ function markLooks(){$$('.look').forEach((b,i)=>{b.classList.toggle('on',i===S.l
 function fav(i){const key=lookKey(i);let at=S.favorites.indexOf(key);if(at>=0)S.favorites.splice(at,1);else S.favorites.push(key);markLooks();renderBadges();commit()}
 function badge(id,n){let el=$(id);if(el.textContent!==String(n)){el.textContent=n;el.classList.remove('bump');void el.offsetWidth;if(n)el.classList.add('bump')}el.classList.toggle('on',n>0)}
 function renderBadges(){badge('cartBadge',S.cart.length);badge('heartBadge',S.favorites.length);badge('bagBadge',S.saved.length);$('heartBtn').classList.toggle('liked',S.favorites.includes(lookKey(S.look)))}
-function renderAccordion(){let pieces=character().looks[S.look][3];$('accordion').innerHTML=character().groups.map(([key,label])=>{let arr=pieces[key]||[];return `<div class="accRow ${openGroup===key?'open':''}" data-group="${key}"><button class="accHead" aria-expanded="${openGroup===key}"><span>${label}<small>· ${arr.length}</small></span>${ic('chevron')}</button><div class="accBody"><div class="accClip">${arr.length?arr.map(([name,col,price],j)=>{let id=pieceKey([name,col,price]),on=S.cart.includes(id);return `<div class="piece"><div class="desc">${esc(name)}<small>${esc(col)}</small></div><span>$${price}</span><button class="round ${on?'inCart':''}" data-piece="${j}" aria-label="${on?'Remove':'Add'} ${esc(name)}">${on?'✓':'+'}</button></div>`}).join(''):'<div class="empty">Nothing in this look</div>'}</div></div></div>`}).join('');$$('.accRow').forEach(row=>{let key=row.dataset.group;row.querySelector('.accHead').onclick=()=>toggleGroup(key);$$('[data-piece]',row).forEach(b=>b.onclick=()=>{let p=pieces[key][+b.dataset.piece],id=pieceKey(p),at=S.cart.indexOf(id);if(at>=0){S.cart.splice(at,1);toast('Removed from cart')}else{S.cart.push(id);toast('Added to cart')}b.classList.toggle('inCart',at<0);b.textContent=at<0?'✓':'+';b.setAttribute('aria-label',`${at<0?'Remove':'Add'} ${p[0]}`);renderBadges();commit()})})}
+function renderAccordion(){
+if(OutfitController.displayedOutfit?.source==='wardrobe'){
+  const outfit=OutfitController.displayedOutfit.wardrobeOutfit;
+  $('accordion').textContent=[outfit?.name,GarmentCompiler.bottoms[outfit?.trousers]].filter(Boolean).join(' · ');
+  return;
+}
+let pieces=character().looks[S.look][3];$('accordion').innerHTML=character().groups.map(([key,label])=>{let arr=pieces[key]||[];return `<div class="accRow ${openGroup===key?'open':''}" data-group="${key}"><button class="accHead" aria-expanded="${openGroup===key}"><span>${label}<small>· ${arr.length}</small></span>${ic('chevron')}</button><div class="accBody"><div class="accClip">${arr.length?arr.map(([name,col,price],j)=>{let id=pieceKey([name,col,price]),on=S.cart.includes(id);return `<div class="piece"><div class="desc">${esc(name)}<small>${esc(col)}</small></div><span>$${price}</span><button class="round ${on?'inCart':''}" data-piece="${j}" aria-label="${on?'Remove':'Add'} ${esc(name)}">${on?'✓':'+'}</button></div>`}).join(''):'<div class="empty">Nothing in this look</div>'}</div></div></div>`}).join('');$$('.accRow').forEach(row=>{let key=row.dataset.group;row.querySelector('.accHead').onclick=()=>toggleGroup(key);$$('[data-piece]',row).forEach(b=>b.onclick=()=>{let p=pieces[key][+b.dataset.piece],id=pieceKey(p),at=S.cart.indexOf(id);if(at>=0){S.cart.splice(at,1);toast('Removed from cart')}else{S.cart.push(id);toast('Added to cart')}b.classList.toggle('inCart',at<0);b.textContent=at<0?'✓':'+';b.setAttribute('aria-label',`${at<0?'Remove':'Add'} ${p[0]}`);renderBadges();commit()})})}
 function toggleGroup(key,force=false){openGroup=force?key:openGroup===key?null:key;$$('.accRow').forEach(row=>{let on=row.dataset.group===openGroup;row.classList.toggle('open',on);row.querySelector('.accHead').setAttribute('aria-expanded',String(on));if(on&&force)setTimeout(()=>row.scrollIntoView({block:'nearest',behavior:'smooth'}),410)})}
-function renderHotspots(){let pieces=character().looks[S.look][3];$('hotspots').innerHTML=character().groups.filter(([k])=>pieces[k]?.length).map(([k,l,x,y])=>{let [n,c,p]=pieces[k][0];return `<button class="spot" data-group="${k}" style="left:${x}%;top:${y}%" aria-label="${esc(n)}"><span class="tip"><b>${esc(n)}</b> · ${esc(c)} · $${p}</span></button>`}).join('');$$('.spot').forEach(b=>b.onclick=()=>{switchTab('STYLE');switchSide('Outfits');Wardrobe.showLooks();if(mobile.matches)openSheet('edit');toggleGroup(b.dataset.group,true)})}
+function renderHotspots(){if(OutfitController.displayedOutfit?.source==='wardrobe'){$('hotspots').replaceChildren();return}let pieces=character().looks[S.look][3];$('hotspots').innerHTML=character().groups.filter(([k])=>pieces[k]?.length).map(([k,l,x,y])=>{let [n,c,p]=pieces[k][0];return `<button class="spot" data-group="${k}" style="left:${x}%;top:${y}%" aria-label="${esc(n)}"><span class="tip"><b>${esc(n)}</b> · ${esc(c)} · $${p}</span></button>`}).join('');$$('.spot').forEach(b=>b.onclick=()=>{switchTab('STYLE');switchSide('Outfits');Wardrobe.showLooks();if(mobile.matches)openSheet('edit');toggleGroup(b.dataset.group,true)})}
 function renderIdentity(){let data=character().identities[S.identity];$('name').textContent=S.name;$('age').textContent=data[1];$('city').textContent=data[2]+', KR';$('temp').textContent=data[3]+'°C';$('dnaRows').innerHTML=[['Seed',S.seed],['Heritage','Korean'],['Age',data[1]],['Eye colour','Dark brown'],['Hair',character().hair]].map(([k,v])=>`<div><span>${k}</span><span>${esc(v)}</span></div>`).join('')}
 function shuffleIdentity(scan=false){clearInterval(shuffleTimer);S.identity=(S.identity+1)%character().identities.length;let k=S.identity;S.name=character().identities[k][0];S.seed=`VL-0${400+k*37}-KR`;shuffleAngle+=180;$('shuffle').style.transform=`rotate(${shuffleAngle}deg)`;renderIdentity();let f=0,target=S.name;shuffleTimer=setInterval(()=>{f++;$('name').textContent=f>=14?target:[...target].map((c,i)=>c===' '||c==='-'||i<Math.floor(f*target.length/14)?c:'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[Math.random()*26|0]).join('');if(f>=14)clearInterval(shuffleTimer)},32);if(scan)rescan();commit()}
 function editName(){let el=$('name');if(el.isContentEditable){el.contentEditable='false';S.name=el.textContent.trim()||S.name;el.textContent=S.name;commit();toast('Name updated')}else{clearInterval(shuffleTimer);el.textContent=S.name;el.contentEditable='true';el.focus();let range=document.createRange();range.selectNodeContents(el);let sel=getSelection();sel.removeAllRanges();sel.addRange(range)}}
@@ -282,8 +317,22 @@ function applyReal(){let v=S.real,k=Math.max(0,(80-v)/80);root.style.setProperty
 function applyGrade(){let [,filter,tint]=grades[S.grade];$('grade').style.filter=filter;$('tint').style.background=tint;root.style.setProperty('--grade',filter);root.style.setProperty('--tint',tint)}
 function setGrade(i){if(S.grade===i){$('dropdown').classList.remove('open');return}S.grade=i;applyGrade();renderFilters();$('dropdown').classList.remove('open');commit()}
 function renderFilters(){$('filterBtn').innerHTML=`${grades[S.grade][0]}${ic('chevron')}`;$('filterMenu').innerHTML=grades.map(([n],i)=>`<button class="${i===S.grade?'on':''}" data-grade="${i}">${n}</button>`).join('');$$('#filterMenu button').forEach(b=>b.onclick=()=>setGrade(+b.dataset.grade));$('thumbs').replaceChildren();for(let j=0;j<5;j++){let i=(filterStart+j)%grades.length,[n,f,t]=grades[i],b=document.createElement('button');b.className='thumb'+(i===S.grade?' on':'');b.title=n;b.setAttribute('aria-label',n);b.innerHTML='<span class="crop"></span><i></i>';let crop=b.querySelector('.crop');faceCrop(crop,64);crop.style.filter=f;b.querySelector('i').style.background=t;b.onclick=()=>setGrade(i);$('thumbs').append(b)}}
-function renderSaved(){let host=$('savedRow');$('savedCount').textContent=S.saved.length+' saved';host.replaceChildren();if(!S.saved.length){let p=document.createElement('p');p.textContent='Save a look to start your library.';host.append(p)}else S.saved.forEach(v=>{const model=Characters.get(v.characterId),look=model.looks[v.look]||model.looks[0];let b=document.createElement('button');b.className='savedCard';b.style.backgroundImage=`url("${model.asset(look[2],360)}")`;b.style.filter=grades[v.grade][1];b.title=look[0];b.setAttribute('aria-label',`Load ${look[0]}`);b.onclick=()=>{let saved=copy(S.saved),cart=copy(S.cart),favorites=copy(S.favorites);applySnapshot({...v,saved,cart,favorites});commit();$('lib').classList.remove('open')};host.append(b)})}
-function saveLook(){if(saving)return;if($('lib').classList.contains('open')){$('lib').classList.remove('open');return}saving=true;$('lib').classList.add('open');let snap=copy(S);delete snap.saved;delete snap.cart;delete snap.favorites;let btn=$('saveBtn');btn.classList.remove('shine');void btn.offsetWidth;btn.classList.add('shine');let flyer=document.createElement('div');flyer.className='flyer';let model=$('modelWrap').getBoundingClientRect(),sr=stage.getBoundingClientRect(),sc=mobile.matches?1:sr.width/1600;Object.assign(flyer.style,{left:(model.left-sr.left)/sc+model.width/sc*.25+'px',top:(model.top-sr.top)/sc+'px',width:model.width/sc*.5+'px',height:model.height/sc+'px',backgroundImage:$('figs').lastElementChild?.style.getPropertyValue('--asset')||`url("${asset(snap.look,1000)}")`,filter:grades[snap.grade][1]});stage.append(flyer);let row=$('savedRow');const bounds=row.getBoundingClientRect();const rowX=(bounds.left-sr.left)/sc,rowY=(bounds.top-sr.top)/sc;let slotX=rowX+Math.min(S.saved.length,Math.max(0,Math.floor(bounds.width/sc/82)-1))*82;requestAnimationFrame(()=>requestAnimationFrame(()=>Object.assign(flyer.style,{left:slotX+'px',top:rowY+'px',width:'72px',height:'104px'})));setTimeout(()=>{flyer.remove();S.saved.push(snap);renderSaved();renderBadges();row.scrollLeft=row.scrollWidth;commit();toast('Saved to library');saving=false},860)}
+function renderSaved(){let host=$('savedRow');$('savedCount').textContent=S.saved.length+' saved';host.replaceChildren();if(!S.saved.length){let p=document.createElement('p');p.textContent='Save a look to start your library.';host.append(p)}else S.saved.forEach(v=>{const model=Characters.get(v.characterId),look=model.looks[v.look]||model.looks[0];let b=document.createElement('button');b.className='savedCard';b.style.backgroundImage=`url("${/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v.thumbnail||'')?v.thumbnail:model.asset(look[2],360)}")`;b.style.filter=grades[v.grade][1];b.title=v.activeSource==='wardrobe'?'Personal outfit':look[0];b.setAttribute('aria-label',`Load ${look[0]}`);b.onclick=async()=>{if(v.wardrobeSnapshot?.topId){const {items}=await GarmentEngine.read('male');if(!items.some(i=>i.id===v.wardrobeSnapshot.topId&&(!v.wardrobeSnapshot.version||i.updatedAt===v.wardrobeSnapshot.version))){b.title='Missing garment';toast('Missing garment · choose a replacement and save a new look');return}}let saved=copy(S.saved),cart=copy(S.cart),favorites=copy(S.favorites);applySnapshot({...v,saved,cart,favorites});commit();$('lib').classList.remove('open')};host.append(b)})}
+async function saveLook(){if(saving||Wardrobe.busy())return;if($('lib').classList.contains('open')){$('lib').classList.remove('open');return}saving=true;$('lib').classList.add('open');let snap=copy(S);delete snap.saved;delete snap.cart;delete snap.favorites;
+const shown=$('figs').lastElementChild?.querySelector('img');
+if(shown?.naturalWidth&&snap.activeSource==='wardrobe'){
+  const thumb=document.createElement('canvas');thumb.width=128;thumb.height=192;
+  thumb.getContext('2d').drawImage(shown,0,0,128,192);
+  snap.thumbnail=thumb.toDataURL('image/jpeg',.68);
+  snap.wardrobeSnapshot=OutfitController.displayedOutfit?.wardrobeOutfit||snap.wardrobeSnapshot;
+}
+let btn=$('saveBtn');btn.classList.remove('shine');void btn.offsetWidth;btn.classList.add('shine');let flyer=document.createElement('div');flyer.className='flyer';let model=$('modelWrap').getBoundingClientRect(),sr=stage.getBoundingClientRect(),sc=mobile.matches?1:sr.width/1600;Object.assign(flyer.style,{left:(model.left-sr.left)/sc+model.width/sc*.25+'px',top:(model.top-sr.top)/sc+'px',width:model.width/sc*.5+'px',height:model.height/sc+'px',backgroundImage:$('figs').lastElementChild?.style.getPropertyValue('--asset')||`url("${asset(snap.look,1000)}")`,filter:grades[snap.grade][1]});stage.append(flyer);let row=$('savedRow');const bounds=row.getBoundingClientRect();const rowX=(bounds.left-sr.left)/sc,rowY=(bounds.top-sr.top)/sc;let slotX=rowX+Math.min(S.saved.length,Math.max(0,Math.floor(bounds.width/sc/82)-1))*82;requestAnimationFrame(()=>requestAnimationFrame(()=>Object.assign(flyer.style,{left:slotX+'px',top:rowY+'px',width:'72px',height:'104px'})));setTimeout(async()=>{flyer.remove();
+  try{
+    const library=[...S.saved,snap];
+    if(GarmentEngine.studio&&document.documentElement.dataset.trial!=='signin')await GarmentEngine.studio({library});
+    S.saved=library;renderSaved();renderBadges();row.scrollLeft=row.scrollWidth;commit();toast('Saved to library');
+  }catch(error){toast(error.message)}finally{saving=false}
+},860)}
 function cancelRandomize(){
   if(!randomBusy)return;
   ++randomToken;
@@ -313,13 +362,17 @@ function stepLook(direction){
   pickLook((S.look+count+direction)%count);
 }
 function init(){Wardrobe.init(character().id,character().label);S.saved=loadLibrary();history=[copy(S)];bindMobile();tabs.forEach(t=>{let b=document.createElement('button');b.textContent=t;b.dataset.tab=t;b.onclick=()=>switchTab(t);$('tabs').append(b)});sides.forEach(([s,i])=>{let b=document.createElement('button');b.dataset.side=s;b.innerHTML=ic(i)+s;b.onclick=()=>switchSide(s);$('side').append(b)});cats.forEach(([c,i],j)=>{let b=document.createElement('button');b.className='cat'+(!j?' on':'');b.dataset.cat=c.toLowerCase();b.innerHTML=`<span>${ic(i)}</span>${c}`;b.onclick=()=>filterCategory(b.dataset.cat);$('cats').append(b)});renderGrid();
-$('icons').innerHTML=[['cart','Cart'],['heart','Favourites'],['bag','Library'],['more','More']].map(([k,n])=>`<button id="${k}Btn" class="glass" aria-label="${n}">${ic(k)}${k==='more'?'':`<span class="badge" id="${k}Badge">0</span>`}</button>`).join('');$('cartBtn').onclick=()=>{switchTab('STYLE');switchSide('Outfits');Wardrobe.showLooks();if(mobile.matches)openSheet('edit');toast(`${S.cart.length} ${S.cart.length===1?'piece':'pieces'} in cart`)};$('heartBtn').onclick=()=>fav(S.look);$('bagBtn').onclick=()=>$('lib').classList.toggle('open');$('moreBtn').onclick=()=>$('moreMenu').classList.toggle('open');let more=[['Share look','Share link copied'],['Export render','Exported 4K render'],['Duplicate','Duplicated as new VELL'],['Settings','Settings saved']];$('moreMenu').innerHTML=more.map(([n])=>`<button>${n}</button>`).join('');$$('#moreMenu button').forEach((b,i)=>b.onclick=()=>{$('moreMenu').classList.remove('open');toast(more[i][1])});$('edit').innerHTML=ic('edit');$('shuffle').innerHTML=ic('shuffle');$('cloud').innerHTML=ic('cloud');$('rand').innerHTML=ic('random')+'Randomize VELL';$('toastIcon').innerHTML=ic('check');$('edit').onclick=editName;$('name').onkeydown=e=>{if(e.key==='Enter'&&$('name').isContentEditable){e.preventDefault();editName()}};$('shuffle').onclick=()=>shuffleIdentity();$('reseed').onclick=()=>shuffleIdentity(true);$('rand').onclick=()=>{Wardrobe.showLooks();randomize()};
+$('icons').innerHTML=[['cart','Cart'],['heart','Favourites'],['bag','Library'],['more','More']].map(([k,n])=>`<button id="${k}Btn" class="glass" aria-label="${n}">${ic(k)}${k==='more'?'':`<span class="badge" id="${k}Badge">0</span>`}</button>`).join('');$('cartBtn').onclick=()=>{switchTab('STYLE');switchSide('Outfits');Wardrobe.showLooks();if(mobile.matches)openSheet('edit');toast(`${S.cart.length} ${S.cart.length===1?'piece':'pieces'} in cart`)};$('heartBtn').onclick=()=>fav(S.look);$('bagBtn').onclick=()=>$('lib').classList.toggle('open');$('moreBtn').onclick=()=>$('moreMenu').classList.toggle('open');let more=[['Share look','Share is unavailable'],['Export render','Export is unavailable'],['Duplicate','Duplicated as new VELL'],['Settings','Settings saved']];$('moreMenu').innerHTML=more.map(([n])=>`<button>${n}</button>`).join('');$$('#moreMenu button').forEach((b,i)=>b.onclick=()=>{$('moreMenu').classList.remove('open');toast(more[i][1])});$('edit').innerHTML=ic('edit');$('shuffle').innerHTML=ic('shuffle');$('cloud').innerHTML=ic('cloud');$('rand').innerHTML=ic('random')+'Randomize VELL';$('toastIcon').innerHTML=ic('check');$('edit').onclick=editName;$('name').onkeydown=e=>{if(e.key==='Enter'&&$('name').isContentEditable){e.preventDefault();editName()}};$('shuffle').onclick=()=>shuffleIdentity();$('reseed').onclick=()=>shuffleIdentity(true);$('rand').onclick=()=>{Wardrobe.showLooks();randomize()};
 $('undo').innerHTML=ic('undo')+'Undo';$('redo').innerHTML=ic('redo')+'Redo';$('reset').innerHTML=ic('random')+'Reset';$('undo').onclick=()=>travelHistory(-1);$('redo').onclick=()=>travelHistory(1);$('pose').onclick=()=>setFrame(frames[(frames.indexOf(S.frame)+1)%frames.length]);$('reset').onclick=()=>{let old=copy(S),base=defaults(character());base.cart=old.cart;base.favorites=old.favorites;base.saved=old.saved;applySnapshot(base);commit();toast('Reset to default')};$('realRange').oninput=()=>{S.real=+$('realRange').value;applyReal()};$('realRange').onchange=commit;$('filterBtn').onclick=()=>$('dropdown').classList.toggle('open');$('nextFilter').onclick=()=>{filterStart=(filterStart+1)%grades.length;renderFilters();$('thumbs').classList.remove('nudge');void $('thumbs').offsetWidth;$('thumbs').classList.add('nudge')};$('saveBtn').onclick=saveLook;$('rewrite').onclick=()=>{let a=[...traitNames];for(let i=a.length-1;i>0;i--){let j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}S.traits=a.slice(0,3);S.radar=radarValues(S.traits);renderPersonality();typeStory();commit()};
-document.addEventListener('click',e=>{if(!e.target.closest('#lib,#bagBtn,#saveBtn'))$('lib').classList.remove('open');if(!e.target.closest('#dropdown'))$('dropdown').classList.remove('open');if(!e.target.closest('#moreMenu,#moreBtn'))$('moreMenu').classList.remove('open')});document.addEventListener('keydown',e=>{if($('garmentDialog').open||e.target.isContentEditable||['INPUT','TEXTAREA','SELECT','SUMMARY'].includes(e.target.tagName))return;if(e.key==='Escape'){openSheet('');$('lib').classList.remove('open');$('dropdown').classList.remove('open');$('moreMenu').classList.remove('open')}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();travelHistory(e.shiftKey?1:-1)}else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();stepLook(e.key==='ArrowLeft'?-1:1)}});$('figs').append(fig(0,character()));if(restoredWardrobe===character().id)Wardrobe.showWardrobe();if(character().id==='male')showLook(S.look);Characters.warm(character());renderAll();updateViews();size();addEventListener('load',indicators);requestAnimationFrame(()=>requestAnimationFrame(()=>{stage.dataset.ready=''}));requestAnimationFrame(helix)}
+document.addEventListener('click',e=>{if(!e.target.closest('#lib,#bagBtn,#saveBtn'))$('lib').classList.remove('open');if(!e.target.closest('#dropdown'))$('dropdown').classList.remove('open');if(!e.target.closest('#moreMenu,#moreBtn'))$('moreMenu').classList.remove('open')});document.addEventListener('keydown',e=>{if($('garmentDialog').open||e.target.isContentEditable||['INPUT','TEXTAREA','SELECT','SUMMARY'].includes(e.target.tagName))return;if(e.key==='Escape'){openSheet('');$('lib').classList.remove('open');$('dropdown').classList.remove('open');$('moreMenu').classList.remove('open')}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();travelHistory(e.shiftKey?1:-1)}else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();stepLook(e.key==='ArrowLeft'?-1:1)}});$('figs').append(fig(0,character()));if(restoredWardrobe===character().id)Wardrobe.showWardrobe();Characters.warm(character());renderAll();updateViews();size();addEventListener('load',indicators);requestAnimationFrame(()=>requestAnimationFrame(()=>{stage.dataset.ready=''}));requestAnimationFrame(helix)}
 init();
-if(document.documentElement.dataset.trial&&document.documentElement.dataset.trial!=='signin'){
+if(GarmentEngine.studio&&document.documentElement.dataset.trial!=='signin'){
   const initialToken=lookToken;
-  GarmentEngine.read('male').then(({outfit})=>{
-    if(initialToken===lookToken&&character().id!=='male'&&outfit.topId)pickCharacter('male');
+  GarmentEngine.read('male').then(({outfit,selection,library})=>{
+    if(initialToken!==lookToken)return;
+    const saved=selection||(outfit.topId?{source:'wardrobe',characterId:'male',look:0}:null);
+    if(saved)applySnapshot({...S,characterId:saved.characterId,look:saved.look,activeSource:saved.source,saved:library||S.saved});
+    else if(library){S.saved=library;renderSaved();}
+    history=[copy(S)];cursor=0;historyButtons();
   }).catch(error=>Wardrobe.trace(error.message,true));
 }
