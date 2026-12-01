@@ -41,14 +41,26 @@ async function photoBytes(file){
 
 const safeField = value => typeof value==="string" && /^[a-z0-9_.[\]-]{1,120}$/i.test(value) ? value : null;
 const providerHeaders = (env, requestId) => ({
-  Authorization:"Bearer "+env.OPENAI_API_KEY,"X-Client-Request-Id":requestId
+  Authorization:"Bearer "+env.OPENAI_API_KEY.trim(),"X-Client-Request-Id":requestId
 });
+
+function safeTransportError(error,env){
+  const secret=env.OPENAI_API_KEY?.trim();
+  let message=String(error?.message||error?.name||"Unknown connection error");
+  if(secret)message=message.replaceAll(secret,"[redacted]");
+  return message.replace(/sk-[a-z0-9_-]+/gi,"[redacted]")
+    .replace(/[a-z0-9_-]{28,}/gi,"[redacted]").slice(0,220);
+}
+
+function getModel(env,requestId){
+  return providerFetch("/v1/models/"+MODEL,{headers:providerHeaders(env,requestId)},12_000);
+}
 
 async function providerFetch(path,options,timeout){
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(new DOMException("OpenAI request timed out","TimeoutError")),timeout);
   try{
-    const response=await fetch("https://api.openai.com"+path,{...options,signal:controller.signal,redirect:"error"});
+    const response=await fetch("https://api.openai.com"+path,{...options,signal:controller.signal,redirect:"manual"});
     const body=await response.json().catch(error=>{
       if(controller.signal.aborted)throw controller.signal.reason;
       if(response.ok)throw error;
@@ -73,7 +85,7 @@ export async function compilerReadiness(request,env,owner){
   if(!env.OPENAI_API_KEY||!env.DB||!env.BUCKET)return json(503,{error:"sites_bindings_missing"});
   const requestId=crypto.randomUUID();
   const [openAI,database,storage]=await Promise.allSettled([
-    providerFetch("/v1/models/"+MODEL,{headers:providerHeaders(env,requestId)},12_000),
+    Promise.resolve().then(()=>getModel(env,requestId)),
     Promise.resolve().then(()=>env.DB.prepare("SELECT SUM(operation='legacy') AS legacy, SUM(operation='compiler') AS compiler FROM garment_trial_calls").first()),
     Promise.resolve().then(()=>env.BUCKET.head("vell-compiler-readiness"))
   ]);
@@ -94,7 +106,7 @@ export async function compilerReadiness(request,env,owner){
     if(!response.ok){result.code=diagnostics.code;result.type=diagnostics.type}
   }else{
     result.modelAvailable=false;
-    result.openAIError=openAI.reason?.name||"Error";
+    result.openAIError=safeTransportError(openAI.reason,env);
   }
   for(const [name,check] of [["openAI",openAI],["database",database],["storage",storage]]){
     if(check.status==="rejected")console.error("VELL compiler readiness check failed",{requestId,step:name,type:check.reason?.name});
@@ -138,6 +150,19 @@ export async function editGarment(request, env, userId, requestId = crypto.rando
     const running=["pending","processing"].includes(previous.state)&&Date.now()-previous.started_ms<=15*60_000;
     if(previous.failure_json)return json(502,{error:"OpenAI rejected the image edit",requestId,...JSON.parse(previous.failure_json)});
     return json(409,{checkpoint:previous.checkpoint,providerRequestId:previous.provider_request_id,error:running?"Your image is processing. Check again shortly.":"No saved result was found. The trial is paused. A new paid attempt requires approval."});
+  }
+
+  try{
+    const {response,body}=await getModel(env,requestId);
+    if(!response.ok||body?.id!==MODEL){
+      const diagnostics=providerDiagnostics(response,body);
+      console.warn("VELL compiler model check failed",{requestId,...diagnostics});
+      return json(503,{error:"OpenAI model availability could not be verified",requestId,...diagnostics});
+    }
+  }catch(error){
+    const reason=safeTransportError(error,env);
+    console.error("VELL compiler model connection failed",{requestId,reason});
+    return json(503,{error:"Sites could not check the OpenAI model: "+reason,requestId});
   }
 
   // Single SQL statement serializes competing writers. The SQL trigger supplies the permanent ten-call ceiling.
