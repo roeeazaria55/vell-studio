@@ -67,3 +67,9 @@
 
 @media (max-width:760px){.garmentCard button,#copyTryReport{min-height:44px}}
 #tryReport{width:100%;min-height:8rem;font-size:12px}
+
+#scanReview{position:fixed;z-index:200;bottom:max(86px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(92vw,390px);padding:12px;text-align:center}
+#scanReview p{margin:0 0 8px}#scanReview button{min-height:44px}
+#garmentForm[aria-busy=true] #garmentMessage::before{content:'';display:inline-block;width:.8em;height:.8em;border:1px solid currentColor;border-inline-end-color:transparent;border-radius:50%;margin-inline-end:.6em;animation:garmentWait .8s linear infinite}
+@keyframes garmentWait{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#garmentForm[aria-busy=true] #garmentMessage::before{animation:none}}

@@ -138,7 +138,10 @@ async function showLook(index,proposal){
     const source=proposal?'wardrobe':S.activeSource||'catalog';
     const selection={source,characterId:model.id,look:index};
     OutfitController.requestedOutfit=selection;
-    if(model.id==='male'&&source==='wardrobe'){
+    if(proposal?.previewBlob){
+      composition={key:'scan-preview:'+token,blob:proposal.previewBlob};
+      selection.wardrobeOutfit={name:proposal.name,trousers:proposal.trousers};
+    }else if(model.id==='male'&&source==='wardrobe'){
       const {items,outfit}=proposal||await GarmentEngine.read(model.id);
 
       const item=items.find(item=>item.id===outfit.topId&&GarmentEngine.wearable(item,model.id));

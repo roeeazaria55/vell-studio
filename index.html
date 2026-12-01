@@ -89,6 +89,11 @@
 <script defer src="studio/male.js"></script>
 <script defer src="studio/characters.js"></script>
 <script defer src="studio/body.js"></script>
+<div id="scanReview" class="glass" hidden aria-label="Garment preview">
+  <p id="scanReviewStatus" role="status">Your garment is ready to review.</p>
+  <button type="button" class="opt" id="rejectScan">Discard</button>
+  <button type="button" class="opt" id="acceptScan">Add to wardrobe</button>
+</div>
 <dialog id="garmentDialog" aria-labelledby="garmentTitle">
 <form id="garmentForm">
 <header><h2 id="garmentTitle">Scan garment</h2><button type="button" id="closeGarment" aria-label="Close">×</button></header>
@@ -114,7 +119,7 @@
 <label for="garmentName">Item name</label><input id="garmentName" required maxlength="80">
 <label for="garmentCategory">Category</label><select id="garmentCategory" required></select>
 <label id="garmentKindLabel" for="garmentKind" hidden>Top type</label><select id="garmentKind" hidden></select>
-<p id="garmentMessage" role="status"></p>
+<p id="garmentMessage" role="status"></p><button type="button" class="opt" id="retryStoredScan" hidden>Reprocess saved result</button>
 <footer><button type="button" class="opt" id="deleteGarment" hidden>Delete</button><button type="submit" class="opt" id="saveGarment" disabled>ADD TO WARDROBE</button></footer>
 </form></dialog>
 <script defer src="studio/garment-engine.js"></script>

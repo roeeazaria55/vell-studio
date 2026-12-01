@@ -8,6 +8,9 @@ const Wardrobe=(()=>{
   let listUrls=[],readVersion=0,editorVersion=0,mediaVersion=0;
   let itemId,photo,previewUrl,stream,busy=false,decoding=false,confirmDelete=false;
 
+  let scanDraft,scanCandidate;
+  const ownerScan=()=>document.documentElement.dataset.trial==='owner';
+
   function showLooks(){setMode(false)}
   function setMode(wardrobe){
     host.hidden=!wardrobe;
@@ -257,6 +260,8 @@ const Wardrobe=(()=>{
   function message(text){byId('garmentMessage').textContent=text}
   function setBusy(active){
     busy=active;
+    form.setAttribute('aria-busy',String(active));
+    byId('retryStoredScan').disabled=active;
     for(const id of ['saveGarment','deleteGarment','closeGarment','openGarmentCamera',
       'pickGarmentGallery','nativeGarmentCamera','takeGarmentPhoto','garmentName','garmentCategory','garmentKind']){
       byId(id).disabled=active;
@@ -273,6 +278,8 @@ const Wardrobe=(()=>{
     byId('garmentCrop').open=false;
     itemId=null;
     photo=null;
+    scanDraft=null;
+    byId('retryStoredScan').hidden=true;
     confirmDelete=false;
     byId('deleteGarment').hidden=true;
     byId('deleteGarment').textContent='Delete';
@@ -288,6 +295,8 @@ const Wardrobe=(()=>{
   }
   function openEditor(item){
     resetEditor();
+    if(scanCandidate)return;
+    byId('saveGarment').textContent=ownerScan()&&!item?'Process garment':'Add to wardrobe';
     byId('garmentTitle').textContent=item?'Edit garment':'Scan garment';
     byId('garmentCategory').value=item?.category||group;
     showKind();
@@ -324,7 +333,14 @@ const Wardrobe=(()=>{
       preview.hidden=false;
       byId('garmentMedia').hidden=false;
       byId('openGarmentCamera').textContent='Retake photo';
-      if(replace){photo=source;resetCrop();byId('garmentCrop').hidden=false;}
+      if(replace){
+        photo=source;scanDraft=null;byId('retryStoredScan').hidden=true;
+        resetCrop();byId('garmentCrop').hidden=false;
+        const filename=(source.name||'').toLowerCase();
+        if(/hoodie|hooded|sweatshirt/.test(filename))byId('garmentKind').value='sweatshirt';
+        else if(/tank|sleeveless|singlet/.test(filename))byId('garmentKind').value='tank';
+        else if(/shirt|tee/.test(filename))byId('garmentKind').value='shirt';
+      }
       message('');
     }catch(error){
       URL.revokeObjectURL(url);
@@ -377,6 +393,94 @@ const Wardrobe=(()=>{
       showPhoto(new File([blob],'garment-'+Date.now()+'.jpg',{type:'image/jpeg'}));
     },'image/jpeg',.94);
   }
+  async function scanRequest(action='',id='',body){
+    const options=body?{method:'POST',body}:{};
+    if(typeof body==='string')options.headers={'Content-Type':'application/json'};
+    return fetch('/api/garments/experiment?'+new URLSearchParams({action,id}),options);
+  }
+  async function checked(response){
+    if(!response.ok)throw Error((await response.json().catch(()=>null))?.error||'The scan could not continue.');
+    return response;
+  }
+  async function processScan(source,kind,name){
+    const profile={shirt:'tee',tank:'tank',sweatshirt:'hoodie'}[kind];
+    message('Preparing your garment…');
+    const id=await GarmentCompiler.stageExperiment(source,profile);
+    scanDraft={id,source,kind,name};
+    byId('retryStoredScan').hidden=false;
+    let result=await scanRequest('result',id);
+    if(result.status===404){
+      const {cases,pricing}=await (await checked(await scanRequest())).json();
+      if(cases.find(row=>row.id===id)?.reserved)throw Error('This scan has already been submitted. Check the saved result again later.');
+      if(!pricing.available)throw Error('The paid trial is currently unavailable.');
+      if(!pricing.enabled){
+        const budget=pricing.budget;
+        if(!confirm('Activate the owner trial for up to three garments with a $'+(budget/100).toFixed(2)+' USD total reservation?')){message('Your source is saved.');return;}
+        await checked(await scanRequest('activate','',JSON.stringify({confirmation:'I approve the first garment trial',budgetCents:budget})));
+      }
+      const ceiling=pricing.ceiling;
+      if(!confirm('Approve one paid image edit with a $'+(ceiling/100).toFixed(2)+' USD reservation?')){message('Ready when you are.');return;}
+      message('Processing your garment…');
+      byId('retryStoredScan').hidden=false;
+      await checked(await scanRequest('dispatch',id,JSON.stringify({confirmation:'I approve one paid image edit',ceilingCents:ceiling})));
+      result=await scanRequest('result',id);
+    }
+    await reviewScanResult(await (await checked(result)).blob());
+  }
+  async function reviewScanResult(raw){
+    byId('retryStoredScan').hidden=false;
+    message('Checking fit, transparency and alignment…');
+    const draft=scanDraft,profile={shirt:'tee',tank:'tank',sweatshirt:'hoodie'}[draft.kind];
+    const compiled=await GarmentCompiler.processStored(raw,draft.kind,profile);
+    const required=['neck','leftShoulder','rightShoulder','chest','waist','leftElbow','rightElbow','leftHand','rightHand'];
+    if(required.some(key=>!compiled.anchors[key]?.every(Number.isFinite)))throw Error('The garment could not be aligned to the model.');
+    const compositions={};
+    for(const trousers of Object.keys(GarmentCompiler.bottoms)){
+      const blob=await GarmentCompiler.compose(compiled,trousers);
+      const proof=await createImageBitmap(blob);
+      const valid=proof.width===1360&&proof.height===2048;proof.close();
+      if(!valid)throw Error('The garment could not be fitted with '+GarmentCompiler.bottoms[trousers]+'.');
+      compositions[trousers]=blob;
+    }
+    const {outfit}=await GarmentEngine.read('male');
+    const trousers=outfit.trousers||'denim';
+    dialog.close();
+    if(mobile.matches)openSheet('');
+    try{
+      if(!await showLook(S.look,{previewBlob:compositions[trousers],name:draft.name,trousers}))throw Error('The preview scan was interrupted.');
+    }catch(error){dialog.showModal();throw error;}
+    scanCandidate={...draft,compiled,comparison:compositions[trousers],trousers};
+    byId('scanReviewStatus').textContent='Review the garment on your model.';
+    byId('scanReview').hidden=false;
+  }
+  async function finishScan(save){
+    if(busy||!scanCandidate)return;
+    const candidate=scanCandidate;
+    setBusy(true);
+    byId('acceptScan').disabled=byId('rejectScan').disabled=true;
+    try{
+      if(save){
+        byId('scanReviewStatus').textContent='Saving your garment…';
+        const body=new FormData();
+        body.set('layer',candidate.compiled.blob,'layer.png');
+        body.set('comparison',candidate.comparison,'comparison.png');
+        body.set('report',JSON.stringify({decision:'passed',trousers:candidate.trousers,registration:candidate.compiled.registration}));
+        await checked(await scanRequest('review',candidate.id,body));
+        const id=await GarmentEngine.save({category:'tops',name:candidate.name,source:candidate.source,compiled:candidate.compiled});
+        scanCandidate=null;byId('scanReview').hidden=true;
+        await equip({topId:id});
+      }else{
+        scanCandidate=null;byId('scanReview').hidden=true;setBusy(false);
+        const callback=afterScan;afterScan=null;
+        if(callback)callback();else await showLook(S.look);
+      }
+      resetEditor();
+    }catch(error){
+      if(scanCandidate)byId('scanReviewStatus').textContent=error.message;
+      else toast(error.message);
+    }finally{setBusy(false);byId('acceptScan').disabled=byId('rejectScan').disabled=false}
+  }
+
   async function submit(event){
     event.preventDefault();
     if(busy||decoding||!video.hidden||(!itemId&&!photo))return;
@@ -390,13 +494,11 @@ const Wardrobe=(()=>{
       if(photo&&category==='tops'&&characterId==='male'){
         const cropped=await cropPhoto(photo);
         const kind=byId('garmentKind').value;
-        if(document.documentElement.dataset.trial==='owner'){
-          const profile={shirt:'tee',tank:'tank',sweatshirt:'hoodie'}[kind];
-          message('Staging garment for the Quality Lab…');
-          const id=await GarmentCompiler.stageExperiment(cropped,profile);
-          location.assign('/quality-lab?case='+encodeURIComponent(id));
+        if(ownerScan()){
+          await processScan(cropped,kind,name);
           return;
         }
+        if(document.documentElement.dataset.trial&&!GarmentCompiler.preview())throw Error('Only the signed-in owner can process a trial garment.');
         if(!await confirmCompilation(cropped))return;
         message('Processing garment…');
         compiled=await GarmentCompiler.compile(cropped,byId('garmentKind').value);
@@ -542,6 +644,18 @@ const Wardrobe=(()=>{
     byId('recoverGarment').onclick=recoverSaved;
     for(const edge of edges)byId('crop'+edge).oninput=updateCrop;
     byId('closeGarment').onclick=closeEditor;
+    byId('acceptScan').onclick=()=>finishScan(true);
+    byId('rejectScan').onclick=()=>finishScan(false);
+    byId('retryStoredScan').onclick=async()=>{
+      if(busy||!scanDraft)return;
+      setBusy(true);
+      try{
+        scanDraft={...scanDraft,kind:byId('garmentKind').value,name:byId('garmentName').value.trim()||scanDraft.name};
+        const result=await checked(await scanRequest('result',scanDraft.id));
+        await reviewScanResult(await result.blob());
+      }catch(error){message('Saved result unavailable or could not be fitted. '+error.message)}
+      finally{setBusy(false);}
+    };
     byId('openGarmentCamera').onclick=startCamera;
     byId('takeGarmentPhoto').onclick=capture;
     byId('pickGarmentGallery').onclick=()=>openInput('garmentGalleryInput');
@@ -563,5 +677,5 @@ const Wardrobe=(()=>{
     window.addEventListener('pagehide',()=>{stopCamera();if(!busy)setBusy(false)});
   }
 
-  return {restore:outfit=>equip({topId:outfit.topId,trousers:outfit.trousers||'denim'}),trace,composite,afterScan:callback=>{afterScan=callback;queued=null},busy:()=>rendering,init,setCharacter,showLooks,showWardrobe:()=>setMode(true),isOpen:()=>!host.hidden};
+  return {restore:outfit=>equip({topId:outfit.topId,trousers:outfit.trousers||'denim'}),trace,composite,afterScan:callback=>{afterScan=callback;queued=null},busy:()=>rendering||busy||Boolean(scanCandidate),init,setCharacter,showLooks,showWardrobe:()=>setMode(true),isOpen:()=>!host.hidden};
 })();
