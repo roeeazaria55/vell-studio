@@ -221,6 +221,12 @@ const GarmentEngine=(()=>{
     fetchedAt=-Infinity;
     return result.id;
   }
+  async function adoptReview(caseId,name){
+    const response=await api('?action=adopt-review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({caseId,name})});
+    const result=await response.json();
+    fetchedAt=-Infinity;
+    return result.id;
+  }
   async function changeOutfit(patch){
     await api('',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(patch)});
     if(manifest){
@@ -229,7 +235,7 @@ const GarmentEngine=(()=>{
       else Object.assign(manifest.outfit,patch);
     }
   }
-  if(hosted)return {saveOutfit:changeOutfit,studio:changeOutfit,layer:async item=>({...item.compiled,blob:await asset(item.account,item.id,"layer")}),wearable,categories,read:cloudRead,save:cloudSave,remove:async id=>{await api('?id='+encodeURIComponent(id),{method:'DELETE'});fetchedAt=-Infinity;},invalidate:()=>{fetchedAt=-Infinity},
+  if(hosted)return {adoptReview,saveOutfit:changeOutfit,studio:changeOutfit,layer:async item=>({...item.compiled,blob:await asset(item.account,item.id,"layer")}),wearable,categories,read:cloudRead,save:cloudSave,remove:async id=>{await api('?id='+encodeURIComponent(id),{method:'DELETE'});fetchedAt=-Infinity;},invalidate:()=>{fetchedAt=-Infinity},
     setTop:(_character,id)=>changeOutfit({topId:id}),setTrousers:(_character,trousers)=>changeOutfit({trousers}),
     localItems:async()=>(await read('male')).items.filter(item=>item.compiled?.quality==='passed'),
     importItem:async item=>{await cloudSave(item);await remove(item.id)}};

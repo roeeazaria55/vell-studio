@@ -32,7 +32,7 @@ async function run(event){
   event?.preventDefault();
   const button=document.querySelector('main > form button');
   if(button.disabled)return;
-  const inputs=[profile,trousers,lab('caseSelect'),lab('stageCase'),lab('dispatchCase')];
+  const inputs=[profile,trousers,lab('caseSelect'),lab('stageCase'),lab('dispatchCase'),lab('fixedRig')];
   inputs.forEach(input=>input.disabled=true);
   button.disabled=true;lab('labStatus').textContent='Loading and registering…';
   try{
@@ -45,14 +45,16 @@ async function run(event){
       loaded=[source,raw];
     }else loaded=await Promise.all([GarmentCompiler.storedImage('original'),GarmentCompiler.storedImage('result')]);
     const [source,raw]=loaded,selected=GarmentCompiler.profiles[profile.value];
-    const [legacy,next]=await Promise.all([GarmentCompiler.processStored(raw,'shirt'),GarmentCompiler.processStored(raw,selected.kind,profile.value)]);
+    const [legacy,registered]=await Promise.all([GarmentCompiler.processStored(raw,'shirt'),GarmentCompiler.processStored(raw,selected.kind,profile.value)]);
+    const fixed=lab('fixedRig').checked;
+    const next=fixed?await FixedGarmentRig.extract(registered):registered;
     const [before,after,guide]=await Promise.all([GarmentCompiler.compose(legacy,trousers.value),GarmentCompiler.compose(next,trousers.value),overlay(next)]);
     retained.splice(0).forEach(url=>URL.revokeObjectURL(url));plates.replaceChildren();
     panel('Source garment',source);panel('Raw OpenAI output',raw);
     panel('Processed layer',next.blob);panel('Registration landmarks and occlusion outline',guide);
-    panel('Before · legacy registration',before);panel('After · profiled registration',after);
+    panel('Before · legacy registration',before);panel(fixed?'After · experimental fixed rig':'After · profiled registration',after);
     reviewed={source,next,after,id,profile:profile.value,trousers:trousers.value};
-    lab('qualityReview').hidden=false;
+    lab('qualityReview').hidden=fixed;
     lab('diagnostics').textContent=JSON.stringify(next.registration,null,2);
     lab('labStatus').textContent='Preview ready. Open a panel to inspect its full resolution.';
   }catch(error){lab('labStatus').textContent=error.message;lab('qualityReview').hidden=!lab('caseSelect').value}
@@ -130,6 +132,7 @@ lab('caseSelect').onchange=()=>{
   lab('approveCase').checked=false;updateApproval();
   const row=caseRows.find(row=>row.id===lab('caseSelect').value);
   if(row)profile.value=row.profile;
+  else profile.value='polo';
   retained.splice(0).forEach(url=>URL.revokeObjectURL(url));plates.replaceChildren();run();
 };
 lab('approveCase').onchange=updateApproval;
@@ -165,7 +168,8 @@ async function saveReview(decision){
   body.set('report',JSON.stringify({decision,notes,profile:current?.profile,registration:current?.next.registration,trousers:current?.trousers,validationMs:Math.round(performance.now()-start)}));
   if(id)await experiment('review',id,{method:'POST',body});
   if(decision==='passed'){
-    await GarmentEngine.save({name,source:current.source,compiled:current.next});
+    if(id)await GarmentEngine.adoptReview(id,name);
+    else await GarmentEngine.save({name,source:current.source,compiled:current.next});
   }
 }
 for(const [id,decision] of [['saveWardrobe','passed'],['rejectReview','failed']]){

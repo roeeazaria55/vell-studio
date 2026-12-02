@@ -155,6 +155,8 @@ async function showLook(index,proposal){
         Wardrobe.trace('Loading wearable layer');
         const load=()=>item&&GarmentEngine.layer?GarmentEngine.layer(item):Promise.resolve(item?.compiled);
         Wardrobe.trace('Composing '+(outfit.trousers||'denim'));
+        const verified=proposal?.verified;
+        if(verified?.trousers===bottom)GarmentCompiler.remember(cacheKey(bottom),verified.blob);
         composition={key,id:item?.id,blob:await GarmentCompiler.composite(cacheKey(bottom),load,bottom)};
         if(item&&!proposal)warm=()=>GarmentCompiler.warm(cacheKey,load,bottom);
       }

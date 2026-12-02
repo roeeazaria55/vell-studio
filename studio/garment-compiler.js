@@ -294,6 +294,11 @@ const GarmentCompiler=(()=>{
     }
     return baseImages.get(name);
   }
+  function remember(key,blob){
+    composites.delete(key);
+    composites.set(key,Promise.resolve(blob));
+    if(composites.size>cacheLimit)composites.delete(composites.keys().next().value);
+  }
   async function composite(key,load,bottom){
     const hit=composites.get(key);
     if(hit){composites.delete(key);composites.set(key,hit);return hit}
@@ -353,11 +358,13 @@ const GarmentCompiler=(()=>{
 
     ctx.save();
     ctx.clip(upperPath(target));
-    if(!layer?.upperPlate){
+    if(layer?.garmentOnly)FixedGarmentRig.draw(ctx,body,'anatomy');
+    else if(!layer?.upperPlate){
       ctx.drawImage(layer?body:top,0,0,360,542);
     }
     ctx.restore();
     if(layer)ctx.drawImage(top,0,0,360,542);
+    if(layer?.garmentOnly)FixedGarmentRig.draw(ctx,body,'hands');
     // Always take the original face and hair from the same plate.
     ctx.save();
     ctx.beginPath();ctx.rect(0,0,360,82);ctx.clip();
@@ -372,5 +379,5 @@ const GarmentCompiler=(()=>{
     return blob;
   }
 
-  return {stageExperiment,profiles,maskPath:upperPath,mark,metrics,composite,warm,tops,bottoms,preview,compile,compose,storedImage,processStored};
+  return {remember,stageExperiment,profiles,maskPath:upperPath,mark,metrics,composite,warm,tops,bottoms,preview,compile,compose,storedImage,processStored};
 })();

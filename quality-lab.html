@@ -4,6 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VELL · Garment Quality Lab</title>
 <link rel="stylesheet" href="/studio/quality-lab.css">
+<script defer src="/studio/garment-only.js"></script>
 <script defer src="/studio/garment-compiler.js"></script>
 <script defer src="/studio/garment-engine.js"></script>
 <script defer src="/studio/quality-lab.js"></script>
@@ -26,6 +27,7 @@
   </details>
   <form>
     <label>Profile <select id="profile"></select></label>
+    <label><input id="fixedRig" type="checkbox"> Experimental fixed rig / garment only</label>
     <label>Trousers <select id="trousers"></select></label>
     <button type="submit">Reprocess stored result</button>
   </form>

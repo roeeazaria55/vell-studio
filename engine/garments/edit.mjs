@@ -264,7 +264,8 @@ async function experimentPricing(env,owner,query){
     budget:firstTrialBudget,ceiling:firstTrialCeiling,callLimit:3,totalLimit:5,profiles:[...firstTrialProfiles]};
 }
 
-async function buildExperimentMultipart(env,row,sourceKey,texture){
+const garmentOnlyPrompt="Fit only the garment from image two to the exact pose, scale and lighting in reference image one, as if on an invisible mannequin. Preserve the cut, folds, volume, seams, print, lettering, logo and texture. Keep the original canvas framing. Output only fabric and garment hardware on transparent alpha. The collar opening, armholes and space outside fabric must be transparent. Exclude head, neck, skin, arms, hands, trousers, shoes, mannequin and background.";
+async function buildExperimentMultipart(env,row,sourceKey,texture,garmentOnly=false){
   const source=await env.BUCKET.get(sourceKey),ref=texture?.("/studio/assets/male/base.webp");
   if(!source||!ref)throw Error("Source image or pose reference is unavailable");
   const suffix={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"}[row.mime];
@@ -273,7 +274,7 @@ async function buildExperimentMultipart(env,row,sourceKey,texture){
   const reference=new File([ref],"reference.webp",{type:"image/webp"});
   if(!await photoBytes(garment)||!await photoBytes(reference))throw Error("Image bytes do not match the declared formats");
   const prompt="Fit the "+experimentProfiles[row.profile]+" from image two onto the exact pose shown in image one. Preserve the garment cut, texture, logos and seams. Return only the aligned upper body with visible neck, arms and hands, on transparent alpha. Exclude the head, trousers, shoes and scenery. Keep the original camera and full canvas registration.";
-  const fields={...imageEditOptions,prompt};
+  const fields={...imageEditOptions,prompt:garmentOnly?garmentOnlyPrompt:prompt};
   const body=new FormData();
   for(const file of [reference,garment])body.append("image[]",file);
   for(const [name,value] of Object.entries(fields))body.set(name,value);
@@ -346,7 +347,7 @@ export async function qualityExperiment(request,env,owner,texture){
   const key=prefix(id),sourceKey=prefix(original.id)+"original";
   if(request.method==="GET"&&action==="preflight"){
     try{
-      const {body,fields}=await buildExperimentMultipart(env,row,sourceKey,texture);
+      const {body,fields}=await buildExperimentMultipart(env,row,sourceKey,texture,url.searchParams.get("architecture")==="garment-only");
       const envelope=new Request("https://api.openai.com/v1/images/edits",{method:"POST",body});
       const contentType=envelope.headers.get("content-type");
       if(!/^multipart\/form-data; boundary=/.test(contentType))throw Error("Missing multipart boundary");
@@ -391,7 +392,8 @@ export async function qualityExperiment(request,env,owner,texture){
       diagnostics:JSON.parse(row.dispatch_json||"null"),quota:budget});
   }
   if(request.method==="GET"&&["original","result","layer","comparison"].includes(action)){
-    const object=await env.BUCKET.get(action==="original"?sourceKey:key+action);
+    const reviewedLayer=action==="layer"?JSON.parse(row.review_json||"null")?.layerDigest:null;
+    const object=await env.BUCKET.get(action==="original"?sourceKey:reviewedLayer?key+"layer/"+reviewedLayer:key+action);
     if(!object)return json(404,{error:"Image not stored"});
     return new Response(object.body,{headers:{"Content-Type":action==="original"?row.mime:"image/png","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
   }
@@ -409,10 +411,18 @@ export async function qualityExperiment(request,env,owner,texture){
       for(const part of ["layer","comparison"]){
         const blob=form.get(part);
         if(!blob||blob.type!=="image/png"||!await photoBytes(blob))return json(400,{error:"Missing quality evidence"});
-        await env.BUCKET.put(key+part,blob.stream());
+        if(part==="layer"){
+          const bytes=await blob.arrayBuffer();
+          const frame=new DataView(bytes);
+          if(frame.byteLength<26||frame.getUint32(16)!==1360||frame.getUint32(20)!==2048||frame.getUint8(25)!==6)return json(400,{error:"A registered RGBA layer is required"});
+          const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),byte=>byte.toString(16).padStart(2,"0")).join("");
+          review.layerDigest=digest;
+          const layerKey=key+"layer/"+digest;
+          if(!await env.BUCKET.head(layerKey))await env.BUCKET.put(layerKey,bytes);
+        }else await env.BUCKET.put(key+part,blob.stream());
       }
     }
-    await query("UPDATE quality_experiment SET review_json=? WHERE owner=? AND id=?",report,owner,id).run();
+    await query("UPDATE quality_experiment SET review_json=? WHERE owner=? AND id=?",JSON.stringify(review),owner,id).run();
     return json(200,{saved:true});
   }
   if(action!=="dispatch")return json(405,{error:"Unsupported operation"});

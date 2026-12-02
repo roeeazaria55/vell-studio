@@ -171,7 +171,7 @@ const Wardrobe=(()=>{
     return url;
   }
   let rendering=false,queued,afterScan;
-  async function equip(patch){
+  async function equip(patch,verified){
     if(rendering){queued=patch;afterScan=null;return;}
     rendering=true;
     status('Wearing…');
@@ -179,7 +179,7 @@ const Wardrobe=(()=>{
       const model=characterId,data=await GarmentEngine.read(model);
       const outfit={...data.outfit,...patch};
       if(outfit.topId&&!data.items.some(item=>item.id===outfit.topId&&GarmentEngine.wearable(item,model)))throw Error('Wearable layer is unavailable');
-      if(!await showLook(S.look,{items:data.items,outfit})||model!==characterId)throw Error('The scan was interrupted. Select the garment again.');
+      if(!await showLook(S.look,{items:data.items,outfit,verified})||model!==characterId)throw Error('The scan was interrupted. Select the garment again.');
       if(GarmentEngine.saveOutfit)await GarmentEngine.saveOutfit(patch);
       else{
         if(Object.hasOwn(patch,'topId'))await GarmentEngine.setTop(model,patch.topId);
@@ -548,11 +548,11 @@ const Wardrobe=(()=>{
         const body=new FormData();
         body.set('layer',candidate.compiled.blob,'layer.png');
         body.set('comparison',candidate.comparison,'comparison.png');
-        body.set('report',JSON.stringify({decision:'passed',trousers:candidate.trousers,registration:candidate.compiled.registration}));
+        body.set('report',JSON.stringify({decision:'passed',trousers:candidate.trousers,registration:candidate.compiled.registration,kind:candidate.compiled.kind}));
         await checked(await scanRequest('review',candidate.id,body));
-        const id=await GarmentEngine.save({category:'tops',name:candidate.name,source:candidate.source,compiled:candidate.compiled});
+        const id=await GarmentEngine.adoptReview(candidate.id,candidate.name);
         scanCandidate=null;byId('scanReview').hidden=true;
-        await equip({topId:id});
+        await equip({topId:id},{trousers:candidate.trousers,blob:candidate.comparison});
       }else{
         scanCandidate=null;byId('scanReview').hidden=true;setBusy(false);
         const callback=afterScan;afterScan=null;
