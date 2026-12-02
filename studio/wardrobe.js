@@ -285,6 +285,7 @@ const Wardrobe=(()=>{
     byId('retryStoredScan').hidden=true;
     byId('checkScanStatus').hidden=!ownerScan();
     byId('scanQuota').hidden=true;
+    byId('scanRetryReason').hidden=true;
     confirmDelete=false;
     byId('deleteGarment').hidden=true;
     byId('deleteGarment').textContent='Delete';
@@ -416,38 +417,42 @@ const Wardrobe=(()=>{
     element.hidden=false;
     element.textContent=quota.remaining+' of 3 trial calls remaining';
   }
-  async function scanStatus(id){
-    const state=await (await checked(await scanRequest('status',id))).json();
+  function showRetryState(state){
     showQuota(state.quota);
     byId('retryStoredScan').hidden=!state.rawReady;
     retryCase=state.canRetry||state.retryPending?state:null;
     byId('retryPaidScan').hidden=!retryCase;
+    const reason=byId('scanRetryReason');
+    reason.textContent=retryCase?GarmentCompiler.profiles[state.profile].name+' · '+state.model:state.retryBlockReason||'';
+    reason.hidden=!reason.textContent;
+  }
+  async function scanStatus(id){
+    const state=await (await checked(await scanRequest('status',id))).json();
+    showRetryState(state);
     message([state.state,state.failure,state.diagnostics?.message,state.diagnostics?.providerRequestId].filter(Boolean).join(' · '));
     return state;
   }
+  let statusRefresh=0;
   async function restoreScanStatus(){
-    const version=editorVersion;
-    const {cases,quota}=await (await checked(await scanRequest())).json();
-    if(version!==editorVersion||!dialog.open||busy&&!scanDraft)return;
-    showQuota(quota);
-    const id=scanDraft?.id||cases[0]?.id;
-    if(!id)return;
-    const state=await (await checked(await scanRequest('status',id))).json();
-    if(version!==editorVersion||!dialog.open||busy&&scanDraft?.id!==id)return;
-    byId('retryStoredScan').hidden=!state.rawReady;
-    retryCase=state.canRetry||state.retryPending?state:null;
-    byId('retryPaidScan').hidden=!retryCase;
-    message(['Last scan',state.state,state.failure,state.diagnostics?.message].filter(Boolean).join(' · '));
-    if(!scanDraft&&!photo&&(state.rawReady||!state.reserved)){
-      const original=await checked(await scanRequest('original',id));
+    const version=editorVersion,request=++statusRefresh;
+    const current=()=>version===editorVersion&&request===statusRefresh&&dialog.open&&!busy;
+    const state=await (await checked(await scanRequest('status'))).json();
+    if(!current())return;
+    showRetryState(state);
+    if(!state.id){message(state.retryBlockReason);return;}
+    message(['Last scan',state.id.slice(0,8),state.state,state.failure,state.diagnostics?.message].filter(Boolean).join(' · '));
+    const kind={tee:'shirt',tank:'tank',hoodie:'sweatshirt'}[state.profile];
+    if(kind&&!photo)byId('garmentKind').value=kind;
+    if(!photo&&(state.rawReady||!state.reserved&&!state.retryPending)){
+      const original=await checked(await scanRequest('original',state.id));
       const source=await original.blob();
-      if(version!==editorVersion||!dialog.open||photo)return;
-      const kind={tee:'shirt',tank:'tank',hoodie:'sweatshirt'}[state.profile];
-      if(!kind)return;
+      if(!current()||photo||!kind)return;
       if(!state.reserved)await showPhoto(new File([source],'staged-garment',{type:source.type}));
+      if(!current())return;
       byId('garmentKind').value=kind;
       byId('garmentName').value=GarmentCompiler.profiles[state.profile].name;
-      scanDraft={id,source,kind,name:byId('garmentName').value};
+      scanDraft={id:state.id,source,kind,name:byId('garmentName').value};
+      showRetryState(state);
     }
   }
   async function paidRetry(){

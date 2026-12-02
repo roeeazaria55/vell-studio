@@ -96,7 +96,7 @@
 </div>
 <dialog id="garmentDialog" aria-labelledby="garmentTitle">
 <form id="garmentForm">
-<header><h2 id="garmentTitle">Scan garment</h2><button type="button" id="closeGarment" aria-label="Close">×</button></header>
+<header><h2 id="garmentTitle">Scan garment</h2><small id="scanBuild">VELL 4.4 · Retry status 2</small><button type="button" id="closeGarment" aria-label="Close">×</button></header>
 <div id="garmentMedia" hidden>
 <video id="garmentVideo" autoplay muted playsinline hidden></video>
 <img id="garmentPreview" alt="Garment preview" hidden>
@@ -119,7 +119,7 @@
 <label for="garmentName">Item name</label><input id="garmentName" required maxlength="80">
 <label for="garmentCategory">Category</label><select id="garmentCategory" required></select>
 <label id="garmentKindLabel" for="garmentKind" hidden>Top type</label><select id="garmentKind" hidden></select>
-<p id="garmentMessage" role="status"></p><p id="scanQuota" role="status" hidden></p><button type="button" class="opt" id="checkScanStatus" hidden>Check last scan</button><button type="button" class="opt" id="retryPaidScan" hidden>Review paid retry</button><button type="button" class="opt" id="retryStoredScan" hidden>Reprocess saved result</button>
+<p id="garmentMessage" role="status"></p><p id="scanQuota" role="status" hidden></p><p id="scanRetryReason" hidden></p><button type="button" class="opt" id="checkScanStatus" hidden>Check last scan</button><button type="button" class="opt" id="retryPaidScan" hidden>Review paid retry</button><button type="button" class="opt" id="retryStoredScan" hidden>Reprocess saved result</button>
 <footer><button type="button" class="opt" id="deleteGarment" hidden>Delete</button><button type="submit" class="opt" id="saveGarment" disabled>ADD TO WARDROBE</button></footer>
 </form></dialog>
 <script defer src="studio/garment-engine.js"></script>

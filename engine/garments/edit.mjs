@@ -289,7 +289,8 @@ function definitiveRetry(row){
 
 export async function qualityExperiment(request,env,owner,texture){
   if(!owner)return json(403,{error:"Owner sign-in is required"});
-  const url=new URL(request.url),action=url.searchParams.get("action"),id=url.searchParams.get("id");
+  const url=new URL(request.url),action=url.searchParams.get("action");
+  let id=url.searchParams.get("id");
   if(request.method!=="GET"&&request.headers.get("Origin")!==url.origin)return json(403,{error:"Origin denied"});
   const query=(sql,...values)=>env.DB.prepare(sql).bind(...values);
 
@@ -298,6 +299,11 @@ export async function qualityExperiment(request,env,owner,texture){
     const used=await query("SELECT COUNT(*) AS total, COALESCE(SUM(first_trial),0) AS trial FROM quality_experiment WHERE reserved IS NOT NULL").first();
     return {used:used.trial,remaining:Math.max(0,Math.min(3-used.trial,5-used.total))};
   };
+  if(request.method==="GET"&&action==="status"&&!id){
+    const latest=await query("SELECT id FROM quality_experiment WHERE owner=? ORDER BY COALESCE(reserved,created) DESC, created DESC, id DESC LIMIT 1",owner).first();
+    if(!latest)return json(200,{id:null,quota:await quota(),retryBlockReason:"No scan has been uploaded."});
+    id=latest.id;
+  }
   if(request.method==="GET"&&!id){
     const rows=await query("SELECT * FROM quality_experiment WHERE owner=? ORDER BY created DESC",owner).all();
     return json(200,{cases:rows.results.map(row=>({...row,profile:row.corrected_profile||row.profile})),pricing:await experimentPricing(env,owner,query),quota:await quota()});
@@ -329,7 +335,10 @@ export async function qualityExperiment(request,env,owner,texture){
   if(!row)return json(404,{error:"Experiment case not found"});
   row.profile=row.corrected_profile||row.profile;
   let original=row;
+  const visited=new Set();
   while(original.retry_of){
+    if(visited.has(original.id))return json(409,{error:"Retry history contains a cycle"});
+    visited.add(original.id);
     const parent=await query("SELECT id,retry_of FROM quality_experiment WHERE owner=? AND id=?",owner,original.retry_of).first();
     if(!parent)return json(409,{error:"Original case unavailable"});
     original=parent;
@@ -364,9 +373,20 @@ export async function qualityExperiment(request,env,owner,texture){
     const state=rawReady?(review?.decision==="passed"?"Completed":"Result ready"):
       row.failure||row.completed||uncertain?"Failed":row.reserved?"Processing":"Awaiting approval";
     const budget=await quota();
+    const pending=Boolean(row.retry_of&&!row.reserved);
+    const predecessor=pending?await query("SELECT * FROM quality_experiment WHERE owner=? AND id=?",owner,row.retry_of).first():null;
     const retry=definitiveRetry(row)&&!rawReady?await query("SELECT reserved FROM quality_experiment WHERE owner=? AND retry_of=?",owner,id).first():null;
-    const canRetry=definitiveRetry(row)&&!rawReady&&budget.remaining>0&&!retry?.reserved&&Boolean(await env.BUCKET.head(sourceKey));
-    return json(200,{id,profile:row.profile,state,rawReady,uncertain,canRetry,retryPending:Boolean(row.retry_of&&!row.reserved),reserved:Boolean(row.reserved),
+    let retryBlockReason=null;
+    if(!budget.remaining)retryBlockReason="No trial calls remain.";
+    else if(rawReady)retryBlockReason="A saved result is available for free reprocessing.";
+    else if(uncertain||row.reserved&&!row.completed)retryBlockReason="The provider outcome is still pending or unconfirmed.";
+    else if(retry?.reserved)retryBlockReason="A later retry already used a reservation. Check the latest scan.";
+    else if(!(pending?predecessor&&definitiveRetry(predecessor):definitiveRetry(row)))retryBlockReason=row.reserved?"The provider failure does not qualify for another retry.":"This upload is awaiting its first approval.";
+    else if(pending&&await env.BUCKET.head(prefix(row.retry_of)+"result"))retryBlockReason="The previous attempt already has a saved result.";
+    else if(!await env.BUCKET.head(sourceKey))retryBlockReason="The original garment image is missing from R2.";
+    else if(!(await experimentPricing(env,owner,query)).enabled)retryBlockReason="The owner trial is disabled or the provider key is unavailable.";
+    return json(200,{id,profile:row.profile,state,rawReady,uncertain,canRetry:!pending&&!retryBlockReason,
+      retryPending:pending&&!retryBlockReason,retryBlockReason,model:MODEL,reserved:Boolean(row.reserved),
       failure:row.failure||(uncertain?"The provider result is unconfirmed. No additional call will be sent.":null),
       diagnostics:JSON.parse(row.dispatch_json||"null"),quota:budget});
   }
