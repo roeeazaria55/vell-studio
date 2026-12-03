@@ -49,6 +49,9 @@ function decode(character,index){
   return images.get(src);
 }
 function warm(character){
+  const connection=navigator.connection;
+  if(connection?.saveData||['slow-2g','2g'].includes(connection?.effectiveType)||
+    (navigator.deviceMemory>0&&navigator.deviceMemory<=2))return;
   for(const index of character.looks.keys())decode(character,index).catch(()=>{});
 }
 return {female,male,get,available,url,decode,warm,background:width=>H('hf_20261112_034551_6394b127-5366-40a8-9c82-3c416f1161f1.png',width)};
