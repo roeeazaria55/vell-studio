@@ -267,3 +267,33 @@ test("saved female tee preview rejects misplaced layers before fetching the body
   pixels.fill(0);
   assert.throws(()=>fit.validate(pixels),/does not cover/);
 });
+
+test("Studio Keep retries only unconfirmed stages and equips the reviewed trousers", async () => {
+  const {readFile} = await import("node:fs/promises");
+  const {runInNewContext} = await import("node:vm");
+  const script=await readFile(new URL("../studio/wardrobe.js",import.meta.url),"utf8");
+  const start=script.indexOf("  async function finishScan("),end=script.indexOf("  async function submit(",start);
+  assert.ok(start>=0&&end>start);
+  const nodes=new Map(), calls=[];
+  const candidate={id:"case",name:"Tee",compiled:{blob:new Blob(["shirt"]),kind:"shirt"},
+    comparison:new Blob(["look"]),trousers:"street"};
+  const state={scanCandidate:candidate,busy:false,FormData,byId(id){
+    if(!nodes.has(id))nodes.set(id,{});return nodes.get(id);
+  }, setBusy(value){state.busy=value}, async scanRequest(){calls.push("review");return true},
+    checked(response){return response},GarmentEngine:{async adoptReview(){
+      calls.push("adopt");if(calls.filter(c=>c==="adopt").length===1)throw Error("Offline");return "stored";
+    }},async equip(outfit,verified){
+      calls.push("equip");
+      assert.equal(outfit.topId,"stored");assert.equal(outfit.trousers,"street");
+      assert.equal(verified.blob,candidate.comparison);
+      if(calls.filter(c=>c==="equip").length===1)throw Error("Display interrupted");
+    },resetEditor(){calls.push("reset")}};
+  const keep=runInNewContext(script.slice(start,end)+"\nfinishScan",state);
+  await keep(true);
+  assert.equal(state.scanCandidate,candidate);
+  await keep(true);
+  assert.match(nodes.get("scanReviewStatus").textContent,/Saved to wardrobe/);
+  await keep(true);
+  assert.deepEqual(calls,["review","adopt","adopt","equip","equip","reset"]);
+  assert.equal(state.scanCandidate,null);
+});
