@@ -437,6 +437,7 @@ const Wardrobe=(()=>{
   }
   function showRetryState(state){
     showQuota(state.quota);
+    byId('retryStoredScan').textContent='Reprocess saved result';
     byId('retryStoredScan').hidden=!state.rawReady;
     retryCase=state.canRetry||state.retryPending?state:null;
     byId('retryPaidScan').hidden=!retryCase;
@@ -460,6 +461,15 @@ const Wardrobe=(()=>{
     if(!state.id){message(state.retryBlockReason);return;}
     message(['Last scan',state.id.slice(0,8),state.state,state.failure,state.diagnostics?.message].filter(Boolean).join(' · '));
     const kind={tee:'shirt',tank:'tank',hoodie:'sweatshirt'}[state.profile];
+    if(!photo&&state.savedReview&&kind){
+      const name=state.savedReview.name||GarmentCompiler.profiles[state.profile].name;
+      byId('garmentKind').value=kind;
+      byId('garmentName').value=name;
+      scanDraft={id:state.id,kind,name,savedReview:state.savedReview};
+      byId('retryStoredScan').textContent='Finish saving reviewed garment';
+      message('A fitted garment is ready. Resume with the saved layer.');
+      return;
+    }
     if(kind&&!photo)byId('garmentKind').value=kind;
     if(!photo&&(state.rawReady||!state.reserved&&!state.retryPending)){
       const original=await checked(await scanRequest('original',state.id));
@@ -569,7 +579,7 @@ const Wardrobe=(()=>{
           const body=new FormData();
           body.set('layer',candidate.compiled.blob,'layer.png');
           body.set('comparison',candidate.comparison,'comparison.png');
-          body.set('report',JSON.stringify({decision:'passed',trousers:candidate.trousers,registration:candidate.compiled.registration,kind:candidate.compiled.kind}));
+          body.set('report',JSON.stringify({decision:'passed',name:candidate.name,trousers:candidate.trousers,registration:candidate.compiled.registration,kind:candidate.compiled.kind}));
           await checked(await scanRequest('review',candidate.id,body));
           candidate.reviewStored=true;
         }
@@ -764,6 +774,15 @@ const Wardrobe=(()=>{
       setBusy(true);
       try{
         scanDraft={...scanDraft,kind:byId('garmentKind').value,name:byId('garmentName').value.trim()||scanDraft.name};
+        if(scanDraft.savedReview){
+          const id=await GarmentEngine.adoptReview(scanDraft.id,scanDraft.name);
+          dialog.close();
+          try{
+            await equip({topId:id,trousers:scanDraft.savedReview.trousers});
+          }catch(error){dialog.showModal();throw error}
+          resetEditor();
+          return;
+        }
         if(!(await scanStatus(scanDraft.id)).rawReady)return;
         const result=await checked(await scanRequest('result',scanDraft.id));
         await reviewScanResult(await result.blob());
