@@ -192,19 +192,28 @@ const GarmentEngine=(()=>{
     if(db)db.transaction('assets','readwrite').objectStore('assets').put(blob,key);
     return blob;
   }
-  let manifest,pendingManifest,fetchedAt=-Infinity;
+  let manifest,pendingManifest,fetchedAt=-Infinity,sessionGeneration=0;
   async function cloudRead(characterId){
-    if(document.documentElement.dataset.trial==='signin'){manifest=null;fetchedAt=-Infinity;switchCacheOwner(null);return {items:[],outfit:emptyOutfit(characterId)}}
+    if(document.documentElement.dataset.trial==='signin'){
+      sessionGeneration++;
+      pendingManifest=null;
+      manifest=null;
+      fetchedAt=-Infinity;
+      switchCacheOwner(null);
+      return {items:[],outfit:emptyOutfit(characterId)};
+    }
+    const generation=sessionGeneration;
     const started=performance.now();
     if(!pendingManifest&&(!manifest||performance.now()-fetchedAt>2500)){
       pendingManifest=api().then(response=>response.json()).then(data=>{
+        if(generation!==sessionGeneration)throw Error('The wardrobe session changed');
         switchCacheOwner(data.account);
         manifest=data;fetchedAt=performance.now();return data;
-      }).catch(error=>{if(error.status===401||error.status===403){manifest=null;switchCacheOwner(null)};throw error}).finally(()=>{pendingManifest=null});
+      }).catch(error=>{if(generation===sessionGeneration&&(error.status===401||error.status===403)){manifest=null;switchCacheOwner(null)};throw error}).finally(()=>{if(generation===sessionGeneration)pendingManifest=null});
     }
     let data;
     try{data=pendingManifest?await pendingManifest:manifest}
-    catch(error){if(!manifest)throw error;data=manifest;Wardrobe.trace('Sync failed · '+error.message)}
+    catch(error){if(generation!==sessionGeneration||!manifest)throw error;data=manifest;Wardrobe.trace('Sync failed · '+error.message)}
     GarmentCompiler.mark('wardrobe manifest',started);
     const items=data.items.map(row=>{
       const cut=row.kind==='sweatshirt'?{y:253,left:121,right:235,hand:319}:{y:254,left:122,right:233,hand:319};
