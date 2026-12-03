@@ -386,7 +386,10 @@ export async function qualityExperiment(request,env,owner,texture){
     else if(pending&&await env.BUCKET.head(prefix(row.retry_of)+"result"))retryBlockReason="The previous attempt already has a saved result.";
     else if(!await env.BUCKET.head(sourceKey))retryBlockReason="The original garment image is missing from R2.";
     else if(!(await experimentPricing(env,owner,query)).enabled)retryBlockReason="The owner trial is disabled or the provider key is unavailable.";
-    return json(200,{id,profile:row.profile,state,rawReady,uncertain,canRetry:!pending&&!retryBlockReason,
+    const savedReview=rawReady&&review?.decision==="passed"&&/^[a-f0-9]{64}$/.test(review.layerDigest)
+      ?{name:typeof review.name==="string"?review.name.slice(0,80):null,
+        trousers:["denim","street","night"].includes(review.trousers)?review.trousers:"denim"}:null;
+    return json(200,{id,profile:row.profile,state,rawReady,savedReview,uncertain,canRetry:!pending&&!retryBlockReason,
       retryPending:pending&&!retryBlockReason,retryBlockReason,model:MODEL,reserved:Boolean(row.reserved),
       failure:row.failure||(uncertain?"The provider result is unconfirmed. No additional call will be sent.":null),
       diagnostics:JSON.parse(row.dispatch_json||"null"),quota:budget});
