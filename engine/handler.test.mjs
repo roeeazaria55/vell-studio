@@ -297,3 +297,40 @@ test("Studio Keep retries only unconfirmed stages and equips the reviewed trouse
   assert.deepEqual(calls,["review","adopt","adopt","equip","equip","reset"]);
   assert.equal(state.scanCandidate,null);
 });
+
+test("a new Studio session can finish a reviewed save after a lost response without new assets", async t => {
+  let DatabaseSync;
+  try {({DatabaseSync}=await import("node:sqlite"))} catch{return t.skip("Requires node:sqlite")}
+  const {personalWardrobe}=await import("./garments/wardrobe.mjs");
+  const {readFile}=await import("node:fs/promises");
+  const {runInNewContext}=await import("node:vm");
+  const db=new DatabaseSync(":memory:");
+  t.after(()=>db.close());
+  db.exec("CREATE TABLE quality_experiment(owner TEXT,id TEXT,review_json TEXT,profile TEXT,retry_of TEXT)");
+  db.exec(await readFile(new URL("./drizzle/0004_personal_wardrobe.sql",import.meta.url),"utf8"));
+  const id="1".repeat(64), digest="a".repeat(64);
+  db.prepare("INSERT INTO quality_experiment VALUES(?,?,?,?,NULL)").run("user-a",id,JSON.stringify({decision:"passed",layerDigest:digest}),"tee");
+  const env={DB:{prepare(q){return {bind(...args){return {first:async()=>db.prepare(q).get(...args),run:async()=>db.prepare(q).run(...args)}}}}},
+    BUCKET:{async head(){return {size:100}}}};
+  const adopt=(who,name)=>personalWardrobe(new Request("https://fixture.invalid/api/wardrobe?action=adopt-review",{
+    method:"POST",headers:{Origin:"https://fixture.invalid"},body:JSON.stringify({caseId:id,name})}),env,who);
+  const lost=await adopt("user-a","My tee");
+  assert.equal(lost.status,201);
+  const stored=(await lost.json()).id;
+  assert.equal((await adopt("user-b","My tee")).status,409);
+  const js=await readFile(new URL("../studio/wardrobe.js",import.meta.url),"utf8");
+  const start=js.indexOf("    byId('retryStoredScan').onclick=async");
+  const end=js.indexOf("    byId('openGarmentCamera')",start);
+  assert.ok(start>=0&&end>start);
+  const button={},outfits=[];
+  const ctx={busy:false,scanDraft:{id,name:"My tee",kind:"shirt",savedReview:{trousers:"street"}},
+    byId:key=>key==="retryStoredScan"?button:{value:key==="garmentKind"?"shirt":"My tee"},
+    setBusy(){},resetEditor(){},dialog:{close(){}},message:msg=>assert.fail(msg),
+    GarmentEngine:{async adoptReview(caseId,name){assert.equal(caseId,id);
+      const response=await adopt("user-a",name);assert.equal(response.status,200);return (await response.json()).id}},
+    async equip(look){outfits.push([look.topId,look.trousers])}};
+  runInNewContext(js.slice(start,end),ctx);
+  await button.onclick();
+  assert.deepEqual(outfits,[[stored,"street"]]);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM wardrobe_items").get().n,1);
+});
