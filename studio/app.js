@@ -100,7 +100,7 @@ function applySnapshot(snapshot){
     Wardrobe.setCharacter(character().id,character().label);
   }
   renderAll();
-  if(S.activeSource==='wardrobe'&&S.wardrobeSnapshot?.topId)Wardrobe.restore(S.wardrobeSnapshot).catch(error=>toast(error.message));
+  if(S.activeSource==='wardrobe'&&(S.wardrobeSnapshot?.topId||S.wardrobeSnapshot?.trousers))Wardrobe.restore(S.wardrobeSnapshot).catch(error=>toast(error.message));
   else showLook(S.look).then(shown=>{if(shown)OutfitController.persist({source:S.activeSource,characterId:S.characterId,look:S.look})});
   if(tab==='STORY')typeStory();
 }
@@ -333,8 +333,8 @@ if(shown?.naturalWidth&&snap.activeSource==='wardrobe'){
 }
 let btn=$('saveBtn');btn.classList.remove('shine');void btn.offsetWidth;btn.classList.add('shine');let flyer=document.createElement('div');flyer.className='flyer';let model=$('modelWrap').getBoundingClientRect(),sr=stage.getBoundingClientRect(),sc=mobile.matches?1:sr.width/1600;Object.assign(flyer.style,{left:(model.left-sr.left)/sc+model.width/sc*.25+'px',top:(model.top-sr.top)/sc+'px',width:model.width/sc*.5+'px',height:model.height/sc+'px',backgroundImage:$('figs').lastElementChild?.style.getPropertyValue('--asset')||`url("${asset(snap.look,1000)}")`,filter:grades[snap.grade][1]});stage.append(flyer);let row=$('savedRow');const bounds=row.getBoundingClientRect();const rowX=(bounds.left-sr.left)/sc,rowY=(bounds.top-sr.top)/sc;let slotX=rowX+Math.min(S.saved.length,Math.max(0,Math.floor(bounds.width/sc/82)-1))*82;requestAnimationFrame(()=>requestAnimationFrame(()=>Object.assign(flyer.style,{left:slotX+'px',top:rowY+'px',width:'72px',height:'104px'})));setTimeout(async()=>{flyer.remove();
   try{
-    const library=[...S.saved,snap];
-    if(GarmentEngine.studio&&document.documentElement.dataset.trial!=='signin')await GarmentEngine.studio({library});
+    const library=GarmentEngine.appendLook&&document.documentElement.dataset.trial!=='signin'
+      ?await GarmentEngine.appendLook({...snap,savedLookId:crypto.randomUUID()}):[...S.saved,snap];
     S.saved=library;renderSaved();renderBadges();row.scrollLeft=row.scrollWidth;commit();toast('Saved to library');
   }catch(error){toast(error.message)}finally{saving=false}
 },860)}
@@ -372,10 +372,13 @@ $('undo').innerHTML=ic('undo')+'Undo';$('redo').innerHTML=ic('redo')+'Redo';$('r
 document.addEventListener('click',e=>{if(!e.target.closest('#lib,#bagBtn,#saveBtn'))$('lib').classList.remove('open');if(!e.target.closest('#dropdown'))$('dropdown').classList.remove('open');if(!e.target.closest('#moreMenu,#moreBtn'))$('moreMenu').classList.remove('open')});document.addEventListener('keydown',e=>{if($('garmentDialog').open||e.target.isContentEditable||['INPUT','TEXTAREA','SELECT','SUMMARY'].includes(e.target.tagName))return;if(e.key==='Escape'){openSheet('');$('lib').classList.remove('open');$('dropdown').classList.remove('open');$('moreMenu').classList.remove('open')}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();travelHistory(e.shiftKey?1:-1)}else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();stepLook(e.key==='ArrowLeft'?-1:1)}});$('figs').append(fig(0,character()));if(restoredWardrobe===character().id)Wardrobe.showWardrobe();Characters.warm(character());renderAll();updateViews();size();addEventListener('load',indicators);requestAnimationFrame(()=>requestAnimationFrame(()=>{stage.dataset.ready=''}));requestAnimationFrame(helix)}
 init();
 if(GarmentEngine.studio&&document.documentElement.dataset.trial!=='signin'){
-  const initialToken=lookToken;
+  const initialToken=lookToken, initialLibrary=S.saved;
   GarmentEngine.read('male').then(({outfit,selection,library})=>{
-    if(initialToken!==lookToken||Wardrobe.busy())return;
-    const saved=selection||(outfit.topId?{source:'wardrobe',characterId:'male',look:0}:null);
+    if(initialToken!==lookToken||Wardrobe.busy()||saving||S.saved!==initialLibrary){
+      if(library&&!saving&&S.saved===initialLibrary){S.saved=library;renderSaved();renderBadges()}
+      return;
+    }
+    const saved=selection||((outfit.topId||outfit.trousers)?{source:'wardrobe',characterId:'male',look:0}:null);
     if(saved)applySnapshot({...S,characterId:saved.characterId,look:saved.look,activeSource:saved.source,saved:library||S.saved});
     else if(library){S.saved=library;renderSaved();}
     history=[copy(S)];cursor=0;historyButtons();
