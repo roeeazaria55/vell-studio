@@ -194,3 +194,42 @@ test("sign-out cancels stale wardrobe reads and prevents a previous layer from b
   assert.equal((await engine.read("male")).account, "second");
   assert.equal(requests.length, 0);
 });
+
+test("saved looks append atomically per account, survive reopening and tolerate a repeated submission", async t => {
+  let DatabaseSync;
+  try {({DatabaseSync} = await import("node:sqlite"))}
+  catch {return t.skip("SQLite integration requires Node with node:sqlite")}
+  const {personalWardrobe} = await import("./garments/wardrobe.mjs");
+  const {readFile, mkdtemp, rm} = await import("node:fs/promises");
+  const {tmpdir} = await import("node:os");
+  const {join} = await import("node:path");
+  const dir = await mkdtemp(join(tmpdir(), "vell-library-"));
+  const path = join(dir, "wardrobe.sqlite");
+  let db = new DatabaseSync(path);
+  t.after(async () => {db.close(); await rm(dir, {recursive: true})});
+  db.exec(await readFile(new URL("./drizzle/0005_outfit_studio.sql", import.meta.url), "utf8"));
+  const DB = {prepare(statement) {
+    return {bind(...values) {
+      return {first: async () => db.prepare(statement).get(...values),
+        run: async () => db.prepare(statement).run(...values)};
+    }};
+  }};
+  const request = (owner, body) => personalWardrobe(new Request("https://fixture.invalid/api/wardrobe", {
+    method: "PATCH", headers: {Origin: "https://fixture.invalid"}, body: JSON.stringify(body)
+  }), {DB}, owner);
+  const look = i => ({savedLookId: crypto.randomUUID(), characterId: "female", look: i % 8});
+  const first = look(0), second = look(1);
+  const legacy = {characterId: "male", look: 2};
+  await request("fixture-a", {library: [legacy]});
+  await Promise.all([first,second].map(appendLook => request("fixture-a", {appendLook})));
+  db.close();
+  db = new DatabaseSync(path);
+  const restored = (await (await request("fixture-a", {appendLook: first})).json()).library;
+  assert.equal(restored.length, 3);
+  assert.deepEqual(restored[0], legacy);
+  assert.deepEqual(new Set(restored.slice(1).map(v => v.savedLookId)), new Set([first.savedLookId, second.savedLookId]));
+  assert.deepEqual((await (await request("fixture-b", {appendLook: second})).json()).library, [second]);
+  for (let i = 3; i < 20; i++) assert.equal((await request("fixture-a", {appendLook: look(i)})).status, 200);
+  assert.equal((await request("fixture-a", {appendLook: look(20)})).status, 400);
+  assert.equal((await (await request("fixture-a", {appendLook: second})).json()).library.length, 20);
+});
