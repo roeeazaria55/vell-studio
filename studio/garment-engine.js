@@ -185,14 +185,16 @@ const GarmentEngine=(()=>{
       const r=db.transaction('assets').objectStore('assets').get(key);
       r.onsuccess=()=>resolve(r.result);r.onerror=()=>resolve(null);
     });
+    if(!account||account!==cacheOwner)throw Error('The wardrobe account changed');
     if(hit)return hit;
     const blob=await (await api('?id='+encodeURIComponent(id)+'&part='+part)).blob();
-    if(db&&account===cacheOwner)db.transaction('assets','readwrite').objectStore('assets').put(blob,key);
+    if(!account||account!==cacheOwner)throw Error('The wardrobe account changed');
+    if(db)db.transaction('assets','readwrite').objectStore('assets').put(blob,key);
     return blob;
   }
   let manifest,pendingManifest,fetchedAt=-Infinity;
   async function cloudRead(characterId){
-    if(document.documentElement.dataset.trial==='signin'){switchCacheOwner(null);return {items:[],outfit:emptyOutfit(characterId)}}
+    if(document.documentElement.dataset.trial==='signin'){manifest=null;fetchedAt=-Infinity;switchCacheOwner(null);return {items:[],outfit:emptyOutfit(characterId)}}
     const started=performance.now();
     if(!pendingManifest&&(!manifest||performance.now()-fetchedAt>2500)){
       pendingManifest=api().then(response=>response.json()).then(data=>{
