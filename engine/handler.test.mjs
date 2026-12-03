@@ -155,3 +155,42 @@ test("experiment dispatch remains locked and does not touch the provider",async(
   assert.equal((await qualityExperiment(request(),env,null)).status,403);
   assert.equal((await qualityExperiment(request(),env,"owner")).status,423);
 });
+
+
+test("sign-out cancels stale wardrobe reads and prevents a previous layer from being returned", async () => {
+  const {runInNewContext} = await import("node:vm");
+  const {readFile} = await import("node:fs/promises");
+  const source = await readFile(new URL("../studio/garment-engine.js", import.meta.url), "utf8");
+  const dataset = {trial: "owner"};
+  const requests = [];
+  const engine = runInNewContext(source + "\nGarmentEngine", {
+    document: {documentElement: {dataset}},
+    performance, URLSearchParams, GarmentCompiler: {mark() {}}, indexedDB: {open() {throw Error("unavailable")}},
+    fetch(url) {return new Promise(resolve => requests.push({url, resolve}))}
+  });
+  const complete = (request, account) => request.resolve(Response.json({account, items: [], outfit: {}}));
+  const initial = engine.read("male");
+  complete(requests.shift(), "first");
+  await initial;
+
+  const oldLayer = engine.layer({id: "item", account: "first", compiled: {}});
+  await new Promise(resolve => setImmediate(resolve));
+  const assetRequest = requests.shift();
+  assert.match(assetRequest.url, /part=layer/);
+  engine.invalidate();
+  const oldRead = engine.read("female");
+  const staleRequest = requests.shift();
+  dataset.trial = "signin";
+  assert.equal((await engine.read("male")).items.length, 0);
+  dataset.trial = "owner";
+  const newRead = engine.read("female");
+  complete(requests.shift(), "second");
+  assert.equal((await newRead).account, "second");
+
+  complete(staleRequest, "first");
+  await assert.rejects(oldRead, /session changed/);
+  assetRequest.resolve(new Response(new Blob(["fixture layer"])));
+  await assert.rejects(oldLayer, /account changed/);
+  assert.equal((await engine.read("male")).account, "second");
+  assert.equal(requests.length, 0);
+});
