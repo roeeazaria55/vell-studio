@@ -233,3 +233,37 @@ test("saved looks append atomically per account, survive reopening and tolerate 
   assert.equal((await request("fixture-a", {appendLook: look(20)})).status, 400);
   assert.equal((await (await request("fixture-a", {appendLook: second})).json()).library.length, 20);
 });
+
+test("saved female tee preview rejects misplaced layers before fetching the body", async () => {
+  const {readFile} = await import("node:fs/promises");
+  const {runInNewContext} = await import("node:vm");
+  const source = await readFile(new URL("../studio/female-saved-fit.js", import.meta.url), "utf8");
+  const pixels = new Uint8ClampedArray(1360 * 2048 * 4);
+  for(let y=385;y<820;y++)for(let x=485;x<890;x++)pixels[4*(y*1360+x)+3]=255;
+  const layer = new Blob(["synthetic registered layer"]), body = new Blob(["body"]);
+  const calls = [], closed = [];
+  const ctx = {drawImage(bitmap){calls.push([bitmap.label,this.globalCompositeOperation])},
+    getImageData(){return {data:pixels}}};
+  const canvas = {getContext(){return ctx},toBlob(done){done(new Blob(["render"]))}};
+  const fit = runInNewContext(source+"; FemaleSavedFit", {
+    document:{createElement(){return canvas}},
+    async createImageBitmap(blob){
+      const label=blob===layer?"layer":"body";
+      return {label,width:1360,height:2048,close(){closed.push(label)}};
+    },
+    async fetch(path,options){
+      assert.equal(options,undefined);
+      assert.equal(path,"/studio/assets/masters/VELL_Female_Body_Master_v1.png");
+      calls.push(["fetch body"]);return new Response(body);
+    }
+  });
+  pixels[3]=1;
+  await assert.rejects(fit.compose(layer), /calibrated shirt region/);
+  assert.deepEqual(calls,[["layer",undefined]]);
+  pixels[3]=0;
+  assert.equal(await (await fit.compose(layer)).text(),"render");
+  assert.deepEqual(calls.slice(1),[["layer",undefined],["fetch body"],["body","destination-over"]]);
+  assert.deepEqual(closed,["layer","body","layer"]);
+  pixels.fill(0);
+  assert.throws(()=>fit.validate(pixels),/does not cover/);
+});
