@@ -553,6 +553,8 @@ const Wardrobe=(()=>{
     }catch(error){dialog.showModal();throw error;}
     scanCandidate={...draft,compiled,comparison:compositions[trousers],trousers};
     byId('scanReviewStatus').textContent='Completed · review the garment on your model.';
+    byId('acceptScan').textContent='Add to wardrobe';
+    byId('rejectScan').textContent='Discard';
     byId('scanReview').hidden=false;
   }
   async function finishScan(save){
@@ -563,14 +565,17 @@ const Wardrobe=(()=>{
     try{
       if(save){
         byId('scanReviewStatus').textContent='Saving your garment…';
-        const body=new FormData();
-        body.set('layer',candidate.compiled.blob,'layer.png');
-        body.set('comparison',candidate.comparison,'comparison.png');
-        body.set('report',JSON.stringify({decision:'passed',trousers:candidate.trousers,registration:candidate.compiled.registration,kind:candidate.compiled.kind}));
-        await checked(await scanRequest('review',candidate.id,body));
-        const id=await GarmentEngine.adoptReview(candidate.id,candidate.name);
+        if(!candidate.reviewStored){
+          const body=new FormData();
+          body.set('layer',candidate.compiled.blob,'layer.png');
+          body.set('comparison',candidate.comparison,'comparison.png');
+          body.set('report',JSON.stringify({decision:'passed',trousers:candidate.trousers,registration:candidate.compiled.registration,kind:candidate.compiled.kind}));
+          await checked(await scanRequest('review',candidate.id,body));
+          candidate.reviewStored=true;
+        }
+        if(!candidate.savedId)candidate.savedId=await GarmentEngine.adoptReview(candidate.id,candidate.name);
+        await equip({topId:candidate.savedId,trousers:candidate.trousers},{trousers:candidate.trousers,blob:candidate.comparison});
         scanCandidate=null;byId('scanReview').hidden=true;
-        await equip({topId:id},{trousers:candidate.trousers,blob:candidate.comparison});
       }else{
         scanCandidate=null;byId('scanReview').hidden=true;setBusy(false);
         const callback=afterScan;afterScan=null;
@@ -578,7 +583,11 @@ const Wardrobe=(()=>{
       }
       resetEditor();
     }catch(error){
-      if(scanCandidate)byId('scanReviewStatus').textContent=error.message;
+      if(scanCandidate?.savedId){
+        byId('acceptScan').textContent='Retry try-on';
+        byId('rejectScan').textContent='Close';
+        byId('scanReviewStatus').textContent='Saved to wardrobe. Try-on failed: '+error.message;
+      }else if(scanCandidate)byId('scanReviewStatus').textContent=error.message;
       else toast(error.message);
     }finally{setBusy(false);byId('acceptScan').disabled=byId('rejectScan').disabled=false}
   }
