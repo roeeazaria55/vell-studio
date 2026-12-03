@@ -130,6 +130,24 @@ const Wardrobe=(()=>{
         const off=document.createElement('button');off.type='button';off.textContent='TAKE OFF';
         off.onclick=()=>toggle(item.id,true);card.append(off);
       }
+      if(ownerScan()&&characterId==='female'&&S.build==='Regular'&&item.kind==='shirt'&&GarmentEngine.fit){
+        const preview=document.createElement('button');
+        preview.type='button';preview.textContent='Preview saved female fit';
+        preview.onclick=async()=>{
+          const version=readVersion;
+          preview.disabled=true;
+          try{
+            const layer=await GarmentEngine.fit(item,'female-regular-v1','mesh-v1');
+            if(version!==readVersion||characterId!=='female'||S.build!=='Regular')return;
+            const blob=await FemaleSavedFit.compose(layer);
+            if(version!==readVersion||characterId!=='female'||S.build!=='Regular')return;
+            if(await showLook(S.look,{previewBlob:blob,name:item.name,experimentalFit:true}))status('Experimental fit preview');
+          }catch(error){
+            if(version===readVersion)status(error.status===404?'No saved fit for this body':error.message);
+          }finally{preview.disabled=false}
+        };
+        card.append(preview);
+      }
       card.append(edit);
       byId('wardrobeItems').append(card);
       if(focused?.garment===item.id)select.focus({preventScroll:true});
