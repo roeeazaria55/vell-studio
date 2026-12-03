@@ -35,6 +35,23 @@ export async function personalWardrobe(request,env,identity){
   }
   if(request.method==="PATCH"&&!id){
     const input=await request.json();
+    if(Object.hasOwn(input,"appendLook")){
+      const look=input.appendLook;
+      if(!look||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(look.savedLookId)||!["male","female"].includes(look.characterId)||
+        !Number.isInteger(look.look)||look.look<0||look.look>7)return reply(400,{error:"Invalid saved look"});
+      const value=JSON.stringify(look);
+      if(value.length+2>350000)return reply(400,{error:"Library is full"});
+      const updated=await sql(`INSERT INTO wardrobe_studio(owner,library) VALUES (?,json_array(json(?)))
+        ON CONFLICT(owner) DO UPDATE SET library=json_insert(COALESCE(library,'[]'),'$[#]',json(?))
+        WHERE json_array_length(COALESCE(library,'[]'))<20
+          AND length(json_insert(COALESCE(library,'[]'),'$[#]',json(?)))<=350000
+          AND NOT EXISTS (SELECT 1 FROM json_each(library) WHERE json_extract(value,'$.savedLookId')=?)
+        RETURNING library`,owner,value,value,value,look.savedLookId).first();
+      const row=updated||await sql("SELECT library FROM wardrobe_studio WHERE owner=?",owner).first();
+      const library=JSON.parse(row?.library||"[]");
+      if(!updated&&!library.some(saved=>saved?.savedLookId===look.savedLookId))return reply(400,{error:"Library is full"});
+      return reply(200,{library});
+    }
     if(Object.hasOwn(input,"selection")||Object.hasOwn(input,"library")){
       const selection=input.selection, library=input.library;
       if(selection&&(!["catalog","wardrobe"].includes(selection.source)||!["male","female"].includes(selection.characterId)||!Number.isInteger(selection.look)||selection.look<0||selection.look>7))return reply(400,{error:"Invalid selection"});
