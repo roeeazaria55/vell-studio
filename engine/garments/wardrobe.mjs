@@ -16,6 +16,12 @@ export async function personalWardrobe(request,env,identity){
   if(id){
     const row=await sql("SELECT id,metadata FROM wardrobe_items WHERE owner=? AND id=?",owner,id).first();
     if(!row)return reply(404,{error:"Item unavailable"});
+    if(request.method==="GET"&&part==="fit"){
+      if(url.searchParams.get("rigId")!=="female-regular-v1"||url.searchParams.get("engineVersion")!=="mesh-v1")return reply(400,{error:"Unsupported fit slot"});
+      if((JSON.parse(row.metadata).storageState||"ready")!=="ready")return reply(404,{error:"Item unavailable"});
+      const fit=await env.BUCKET.get(key(id,"fits/female-regular-v1/mesh-v1.png"));
+      return fit?new Response(fit.body,{headers:{"Content-Type":"image/png","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}}):reply(404,{error:"Fit unavailable"});
+    }
     if(request.method==="GET"&&["source","processed","layer"].includes(part)){
       if((JSON.parse(row.metadata).storageState||"ready")!=="ready")return reply(404,{error:"Item unavailable"});
       const metadata=JSON.parse(row.metadata);

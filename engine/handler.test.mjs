@@ -334,3 +334,25 @@ test("a new Studio session can finish a reviewed save after a lost response with
   assert.deepEqual(outfits,[[stored,"street"]]);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM wardrobe_items").get().n,1);
 });
+
+test("saved female fit reads only the ready garment's calibrated slot",async()=>{
+  const {personalWardrobe}=await import("./garments/wardrobe.mjs");
+  const {createHash,randomUUID}=await import("node:crypto");
+  const id=randomUUID(),owner=createHash("sha256").update("qa").digest("hex");
+  const reads=[];
+  let metadata="{}";
+  const env={DB:{prepare:()=>({bind:(account,item)=>({first:async()=>
+    account===owner&&item===id?{metadata}:null})})},
+    BUCKET:{get:async key=>{reads.push(key);return {body:"catalog fixture"}}}};
+  const read=(who,version="mesh-v1")=>personalWardrobe(new Request(
+    "https://studio.invalid/api/wardrobe?id="+id+"&part=fit&rigId=female-regular-v1&engineVersion="+version),env,who);
+  const result=await read("qa");
+  assert.equal(result.status,200);
+  assert.equal(await result.text(),"catalog fixture");
+  assert.equal(result.headers.get("cache-control"),"private, no-store");
+  assert.equal((await read("other-qa")).status,404);
+  assert.equal((await read("qa","unknown")).status,400);
+  metadata=JSON.stringify({storageState:"deleting"});
+  assert.equal((await read("qa")).status,404);
+  assert.deepEqual(reads,["wardrobe/"+owner+"/"+id+"/fits/female-regular-v1/mesh-v1.png"]);
+});

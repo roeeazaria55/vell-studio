@@ -11,7 +11,7 @@ export function preview(request,allowed){
   const path=new URL(request.url).pathname;
   if(Object.hasOwn(studioTextures,path)){
     const bytes=studioTexture(path);
-    return new Response(bytes,{headers:{"Content-Type":"image/webp","Cache-Control":"private, max-age=3600","X-Content-Type-Options":"nosniff"}});
+    return new Response(bytes,{headers:{"Content-Type":path.endsWith(".png")?"image/png":"image/webp","Cache-Control":"private, max-age=3600","X-Content-Type-Options":"nosniff"}});
   }
   const file=path==='/preview'?'/index.html':path==='/quality-lab'?'/quality-lab.html':path;
   if(!Object.hasOwn(studioFiles,file))return new Response(null,{status:404});

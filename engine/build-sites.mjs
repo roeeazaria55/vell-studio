@@ -15,6 +15,8 @@ for(const name of await readdir(new URL("studio/assets/male/",root))){
     textures["/studio/assets/male/"+name]=bytes.toString("base64");
   }
 }
+const femaleMaster='/studio/assets/masters/VELL_Female_Body_Master_v1.png';
+textures[femaleMaster]=(await readFile(new URL(femaleMaster.slice(1),root))).toString('base64');
 const parts=[];
 for(const path of ["garments/wardrobe.mjs","garments/edit.mjs","garments/preview.mjs","handler.mjs"]){
   let source=await readFile(new URL(path,import.meta.url),"utf8");

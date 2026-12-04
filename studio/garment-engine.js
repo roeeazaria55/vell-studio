@@ -175,19 +175,21 @@ const GarmentEngine=(()=>{
     }).catch(()=>{});
   }
   function asset(account,id,part){
-    const key=JSON.stringify([account,id,part]);
+    const key=JSON.stringify(assetKey(account,id,part));
     if(!pendingAssets.has(key))pendingAssets.set(key,cached(account,id,part).finally(()=>pendingAssets.delete(key)));
     return pendingAssets.get(key);
   }
+  const assetKey=(account,id,part)=>typeof part==='string'?[account,id,part]:[account,id,'fit',part.rigId,part.engineVersion];
   async function cached(account,id,part){
-    const key=[account,id,part],db=await cacheDB().catch(()=>null);
+    const key=assetKey(account,id,part),db=await cacheDB().catch(()=>null);
     const hit=db&&await new Promise(resolve=>{
       const r=db.transaction('assets').objectStore('assets').get(key);
       r.onsuccess=()=>resolve(r.result);r.onerror=()=>resolve(null);
     });
     if(!account||account!==cacheOwner)throw Error('The wardrobe account changed');
     if(hit)return hit;
-    const blob=await (await api('?id='+encodeURIComponent(id)+'&part='+part)).blob();
+    const query=typeof part==='string'?{part}:{part:'fit',...part};
+    const blob=await (await api('?'+new URLSearchParams({id,...query}))).blob();
     if(!account||account!==cacheOwner)throw Error('The wardrobe account changed');
     if(db)db.transaction('assets','readwrite').objectStore('assets').put(blob,key);
     return blob;
@@ -252,7 +254,11 @@ const GarmentEngine=(()=>{
       else Object.assign(manifest.outfit,patch);
     }
   }
-  if(hosted)return {appendLook,adoptReview,saveOutfit:changeOutfit,studio:changeOutfit,layer:async item=>({...item.compiled,blob:await asset(item.account,item.id,"layer")}),wearable,categories,read:cloudRead,save:cloudSave,remove:async id=>{await api('?id='+encodeURIComponent(id),{method:'DELETE'});fetchedAt=-Infinity;},invalidate:()=>{fetchedAt=-Infinity},
+  function fitSlot(item,rigId,engineVersion){
+    if(!item?.account||item.account!==cacheOwner)throw Error('Reload the wardrobe from the current account');
+    return {rigId,engineVersion};
+  }
+  if(hosted)return {fit:(item,rigId,engineVersion)=>asset(item.account,item.id,fitSlot(item,rigId,engineVersion)),appendLook,adoptReview,saveOutfit:changeOutfit,studio:changeOutfit,layer:async item=>({...item.compiled,blob:await asset(item.account,item.id,"layer")}),wearable,categories,read:cloudRead,save:cloudSave,remove:async id=>{await api('?id='+encodeURIComponent(id),{method:'DELETE'});fetchedAt=-Infinity;},invalidate:()=>{fetchedAt=-Infinity},
     setTop:(_character,id)=>changeOutfit({topId:id}),setTrousers:(_character,trousers)=>changeOutfit({trousers}),
     localItems:async()=>(await read('male')).items.filter(item=>item.compiled?.quality==='passed'),
     importItem:async item=>{await cloudSave(item);await remove(item.id)}};
