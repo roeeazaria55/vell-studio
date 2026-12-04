@@ -128,14 +128,14 @@ const OutfitController={
   }
 };
 let wipeInProgress=Promise.resolve();
-async function showLook(index,proposal){
+async function showLook(index,proposal,onCatalogReady){
   if(!proposal&&Wardrobe.busy())return false;
   const model=character(), token=++lookToken;
   try {
     const started=performance.now();
     let composition;
     let warm;
-    const source=proposal?'wardrobe':S.activeSource||'catalog';
+    const source=onCatalogReady?'catalog':proposal?'wardrobe':S.activeSource||'catalog';
     const selection={source,characterId:model.id,look:index};
     OutfitController.requestedOutfit=selection;
     if(proposal?.previewBlob){
@@ -166,7 +166,7 @@ async function showLook(index,proposal){
     await wipeInProgress;
     if(token!==lookToken)return;
     const key=composition?.key||lookKey(index,model);
-    if(!proposal&&$('figs').lastElementChild?.dataset.key===key)return true;
+    if(!proposal&&$('figs').lastElementChild?.dataset.key===key){onCatalogReady?.(selection);return true;}
     const incoming=fig(index,model);
     if(composition){
       const url=URL.createObjectURL(composition.blob);
@@ -190,6 +190,7 @@ async function showLook(index,proposal){
     GarmentCompiler.mark('render to scan',started);
     Wardrobe.trace('Scanning on stage');
     installFigure(incoming);
+    onCatalogReady?.(selection);
     await wipeInProgress;
     const shown=token===lookToken&&incoming===$('figs').lastElementChild;
     if(shown){OutfitController.displayedOutfit=selection;renderLookUI();warm?.();}
@@ -197,8 +198,8 @@ async function showLook(index,proposal){
   } catch(error){
     if(token===lookToken){
       console.warn('VELL asset unavailable:',lookKey(index,model),error);
-      Wardrobe.trace('Render failed · '+error.message,true);
-      toast('Render failed · '+error.message);
+      Wardrobe.trace('Render failed · '+error.message,!onCatalogReady);
+      toast(onCatalogReady?'Look could not load. Select it to retry.':'Render failed · '+error.message);
       if(proposal)throw error;
     }
     return;
@@ -228,11 +229,13 @@ function installFigure(incoming){
 function pickLook(i,save=true){
   if(Wardrobe.busy()){Wardrobe.afterScan(()=>pickLook(i,save));return;}
   if(!character().looks[i])return;
-  if(i===S.look&&S.activeSource==='catalog')return;
-  S.activeSource='catalog';S.look=i;openGroup=null;
-  renderLookUI();
-  showLook(i).then(shown=>{if(shown)OutfitController.persist({source:'catalog',characterId:character().id,look:i})});
-  if(save)commit();
+  showLook(i,null,selection=>{
+    OutfitController.displayedOutfit=selection;
+    S.activeSource='catalog';S.look=i;openGroup=null;
+    renderLookUI();
+    OutfitController.persist(selection);
+    if(save)commit();
+  });
 }
 function faceCrop(el,px){
   const {width,height,x,y,size}=character().face;
@@ -242,7 +245,7 @@ function faceCrop(el,px){
   el.style.backgroundPosition=`${-x*ratio}px ${-y*ratio}px`;
 }
 function renderLookUI(){markLooks();faceCrop($('avatar'),98);renderFilters();renderAccordion();renderHotspots();renderBadges()}
-function markLooks(){$$('.look').forEach((b,i)=>{b.classList.toggle('on',i===S.look);b.classList.toggle('fav',S.favorites.includes(lookKey(i)));b.setAttribute('aria-pressed',String(i===S.look))})}
+function markLooks(){$$('.look').forEach((b,i)=>{const selected=OutfitController.displayedOutfit?.source!=='wardrobe'&&i===S.look;b.classList.toggle('on',selected);b.classList.toggle('fav',S.favorites.includes(lookKey(i)));b.setAttribute('aria-pressed',String(selected))})}
 function fav(i){const key=lookKey(i);let at=S.favorites.indexOf(key);if(at>=0)S.favorites.splice(at,1);else S.favorites.push(key);markLooks();renderBadges();commit()}
 function badge(id,n){let el=$(id);if(el.textContent!==String(n)){el.textContent=n;el.classList.remove('bump');void el.offsetWidth;if(n)el.classList.add('bump')}el.classList.toggle('on',n>0)}
 function renderBadges(){badge('cartBadge',S.cart.length);badge('heartBadge',S.favorites.length);badge('bagBadge',S.saved.length);$('heartBtn').classList.toggle('liked',S.favorites.includes(lookKey(S.look)))}
@@ -346,7 +349,7 @@ function cancelRandomize(){
   $('rand').disabled=false;
   $$('.look').forEach(button=>button.classList.remove('roulette'));
 }
-function randomize(){if(randomBusy||character().looks.length<2)return;const token=++randomToken;randomBusy=true;$('rand').disabled=true;randAngle+=360;$('rand').querySelector('svg').style.transform=`rotate(${randAngle}deg)`;let pool=$$('.look').filter((b,i)=>category==='all'||character().looks[i][1]===category).map(b=>+b.dataset.look);let candidates=pool.filter(i=>i!==S.look);if(!candidates.length)candidates=character().looks.map((_,i)=>i).filter(i=>i!==S.look);let target=candidates[Math.random()*candidates.length|0],step=0;function spin(){if(token!==randomToken)return;$$('.look').forEach(b=>b.classList.remove('roulette'));if(step>=12){if(!pool.includes(target))filterCategory('all');S.grade=Math.random()*4|0;S.real=55+(Math.random()*45|0);applyGrade();applyReal();pickLook(target,false);commit();randomBusy=false;$('rand').disabled=false;return}let i=step===11?target:(pool.length?pool[step%pool.length]:target);$$('.look')[i]?.classList.add('roulette');setTimeout(spin,50+step++*8)}spin()}
+function randomize(){if(randomBusy||character().looks.length<2)return;const token=++randomToken;randomBusy=true;$('rand').disabled=true;randAngle+=360;$('rand').querySelector('svg').style.transform=`rotate(${randAngle}deg)`;let pool=$$('.look').filter((b,i)=>category==='all'||character().looks[i][1]===category).map(b=>+b.dataset.look);let candidates=pool.filter(i=>i!==S.look);if(!candidates.length)candidates=character().looks.map((_,i)=>i).filter(i=>i!==S.look);let target=candidates[Math.random()*candidates.length|0],step=0;function spin(){if(token!==randomToken)return;$$('.look').forEach(b=>b.classList.remove('roulette'));if(step>=12){if(!pool.includes(target))filterCategory('all');S.grade=Math.random()*4|0;S.real=55+(Math.random()*45|0);applyGrade();applyReal();pickLook(target);randomBusy=false;$('rand').disabled=false;return}let i=step===11?target:(pool.length?pool[step%pool.length]:target);$$('.look')[i]?.classList.add('roulette');setTimeout(spin,50+step++*8)}spin()}
 function renderAll(){renderIdentity();renderLookUI();applyBody();applyReal();applyGrade();renderFrame();renderBody();renderPersonality();if(currentView()==='Tune')renderTune();renderSaved();historyButtons()}
 function renderGrid(){
   $('grid').replaceChildren();
