@@ -219,7 +219,7 @@ const GarmentEngine=(()=>{
     GarmentCompiler.mark('wardrobe manifest',started);
     const items=data.items.map(row=>{
       const cut=row.kind==='sweatshirt'?{y:253,left:121,right:235,hand:319}:{y:254,left:122,right:233,hand:319};
-      return {...row,account:data.account,category:'tops',updatedAt:row.created,compiled:{...row.metadata,kind:row.kind,characterId:'male',rig:'vell-male-athletic-v1',quality:'passed',compositionChecked:true,upperPlate:true,cut}};
+      return {...row,account:data.account,displayCategory:row.metadata.displayCategory||'tops',category:'tops',updatedAt:row.created,compiled:{...row.metadata,kind:row.kind,characterId:'male',rig:'vell-male-athletic-v1',quality:'passed',compositionChecked:true,upperPlate:true,cut}};
     });
     return {items,selection:data.selection,library:data.library,account:data.account,outfit:{...emptyOutfit(characterId),...(characterId==='male'?data.outfit:{})}};
   }
@@ -258,7 +258,26 @@ const GarmentEngine=(()=>{
     if(!item?.account||item.account!==cacheOwner)throw Error('Reload the wardrobe from the current account');
     return {rigId,engineVersion};
   }
-  if(hosted)return {fit:(item,rigId,engineVersion)=>asset(item.account,item.id,fitSlot(item,rigId,engineVersion)),appendLook,adoptReview,saveOutfit:changeOutfit,studio:changeOutfit,layer:async item=>({...item.compiled,blob:await asset(item.account,item.id,"layer")}),wearable,categories,read:cloudRead,save:cloudSave,remove:async id=>{await api('?id='+encodeURIComponent(id),{method:'DELETE'});fetchedAt=-Infinity;},invalidate:()=>{fetchedAt=-Infinity},
+  async function editDetails(item,name,displayCategory){
+    name=name.trim();
+    if(!name||name.length>80||!Object.hasOwn(categories,displayCategory))throw Error('Choose a category and a name of up to 80 characters.');
+    if(hosted){
+      if(!item.account||item.account!==cacheOwner)throw Error('Reload your wardrobe.');
+      await api('?id='+encodeURIComponent(item.id),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,displayCategory})});
+      fetchedAt=-Infinity;
+      return;
+    }
+    const updated=await transact('readwrite',(garments,outfits,finish)=>{
+      const request=garments.get(item.id);
+      request.onsuccess=()=>{
+        if(!request.result)return;
+        garments.put({...request.result,name,displayCategory});
+        finish(true);
+      };
+    });
+    if(!updated)throw Error('Item unavailable');
+  }
+  if(hosted)return {editDetails,fit:(item,rigId,engineVersion)=>asset(item.account,item.id,fitSlot(item,rigId,engineVersion)),appendLook,adoptReview,saveOutfit:changeOutfit,studio:changeOutfit,layer:async item=>({...item.compiled,blob:await asset(item.account,item.id,"layer")}),wearable,categories,read:cloudRead,save:cloudSave,remove:async id=>{await api('?id='+encodeURIComponent(id),{method:'DELETE'});fetchedAt=-Infinity;},invalidate:()=>{fetchedAt=-Infinity},
     setTop:(_character,id)=>changeOutfit({topId:id}),setTrousers:(_character,trousers)=>changeOutfit({trousers}),
     localItems:async()=>(await read('male')).items.filter(item=>item.compiled?.quality==='passed'),
     importItem:async item=>{await cloudSave(item);await remove(item.id)}};
@@ -267,5 +286,5 @@ const GarmentEngine=(()=>{
       const req=outfits.get(characterId);req.onsuccess=()=>outfits.put({...req.result||emptyOutfit(characterId),topId:id});
     });
   }
-  return {wearable,categories,read,save,remove,toggle,setTop,setTrousers};
+  return {editDetails,wearable,categories,read,save,remove,toggle,setTop,setTrousers};
 })();

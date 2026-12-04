@@ -73,3 +73,5 @@
 #garmentForm[aria-busy=true] #garmentMessage::before{content:'';display:inline-block;width:.8em;height:.8em;border:1px solid currentColor;border-inline-end-color:transparent;border-radius:50%;margin-inline-end:.6em;animation:garmentWait .8s linear infinite}
 @keyframes garmentWait{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#garmentForm[aria-busy=true] #garmentMessage::before{animation:none}}
+
+.wardrobeEditor,.wardrobeEditor label{display:grid;gap:4px;min-width:0}.wardrobeEditor input,.wardrobeEditor select{width:100%;box-sizing:border-box;font:inherit;color:inherit;background:var(--glass-2);border:1px solid var(--line);border-radius:8px;padding:4px}

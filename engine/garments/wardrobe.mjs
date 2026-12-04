@@ -13,6 +13,14 @@ export async function personalWardrobe(request,env,identity){
     const [items,outfit,studio]=await Promise.all([sql("SELECT id,name,kind,created,metadata FROM wardrobe_items WHERE owner=? AND "+ready+" ORDER BY created DESC",owner).all(),sql("SELECT top AS topId,trousers FROM wardrobe_outfits WHERE owner=?",owner).first(),sql("SELECT selection,library FROM wardrobe_studio WHERE owner=?",owner).first()]);
     return reply(200,{selection:JSON.parse(studio?.selection||"null"),library:JSON.parse(studio?.library||"[]"),account:owner,items:items.results.map(row=>({...row,metadata:JSON.parse(row.metadata)})),outfit:outfit||{topId:null,trousers:null}});
   }
+  if(id&&!part&&request.method==="PATCH"){
+    const input=await request.json().catch(()=>null);
+    const name=typeof input?.name==="string"?input.name.trim():"";
+    const category=input?.displayCategory;
+    if(!name||name.length>80||!["tops","bottoms","outerwear","shoes","accessories"].includes(category))return reply(400,{error:"Invalid wardrobe details"});
+    const changed=await sql("UPDATE wardrobe_items SET name=?,metadata=json_set(metadata,'$.displayCategory',?) WHERE owner=? AND id=? AND "+ready+" RETURNING id",name,category,owner,id).first();
+    return changed?reply(200,{id:changed.id}):reply(404,{error:"Item unavailable"});
+  }
   if(id){
     const row=await sql("SELECT id,metadata FROM wardrobe_items WHERE owner=? AND id=?",owner,id).first();
     if(!row)return reply(404,{error:"Item unavailable"});

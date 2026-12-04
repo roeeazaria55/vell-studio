@@ -116,7 +116,7 @@ const Wardrobe=(()=>{
       else{img.src=URL.createObjectURL(item.compiled?.processed||item.source);listUrls.push(img.src)}
       img.onerror=()=>{img.hidden=true};
       const name=document.createElement('span');
-      name.textContent=item.name+(item.compiled?.quality==='fixture'?' · Test sample':'');
+      name.textContent=item.name+(item.displayCategory?' · '+(categories[item.displayCategory]?.[0]||''):'')+(item.compiled?.quality==='fixture'?' · Test sample':'');
       select.append(img,name);
       const action=document.createElement('button');
       action.type='button';action.textContent='TRY ON';
@@ -148,6 +148,7 @@ const Wardrobe=(()=>{
         };
         card.append(preview);
       }
+      addEditor(card,item);
       card.append(edit);
       byId('wardrobeItems').append(card);
       if(focused?.garment===item.id)select.focus({preventScroll:true});
@@ -158,11 +159,37 @@ const Wardrobe=(()=>{
       title.textContent='Previous uploads · '+legacy.length;archive.append(title);
       for(const item of legacy){
         const row=document.createElement('p'),del=document.createElement('button');
-        row.append(document.createTextNode(item.name+' '));bindDelete(del,item);
+        row.append(document.createTextNode(item.name+' '));bindDelete(del,item);addEditor(row,item);
         row.append(del);archive.append(row);
       }
       byId('wardrobeItems').append(archive);
     }
+  }
+  function addEditor(card,item){
+    const edit=document.createElement('button');
+    edit.type='button';edit.textContent='Edit details';
+    edit.onclick=()=>{
+      edit.hidden=true;
+      const form=document.createElement('form');
+      form.className='wardrobeEditor';
+      form.innerHTML='<label>Name<input name="name" required maxlength="80"></label><label>Wardrobe category<select name="category"></select></label><button type="submit">Save details</button><button type="button">Cancel</button><output role="status"></output>';
+      const name=form.elements.namedItem('name'),category=form.elements.namedItem('category');
+      name.value=item.name;
+      for(const [key,[label]] of Object.entries(categories))category.add(new Option(label,key));
+      category.value=item.displayCategory||item.category;
+      const close=()=>{form.remove();edit.hidden=false;edit.focus()};
+      form.querySelector('[type=button]').onclick=close;
+      form.onsubmit=async event=>{
+        event.preventDefault();
+        const save=form.querySelector('[type=submit]');
+        if(save.disabled)return;
+        save.disabled=true;
+        try{await GarmentEngine.editDetails(item,name.value,category.value);await refresh()}
+        catch(error){form.querySelector('output').textContent=error.message;save.disabled=false}
+      };
+      card.append(form);name.focus();
+    };
+    card.append(edit);
   }
   function bindDelete(button,item){
     button.type='button';button.textContent='Delete';button.setAttribute('aria-label','Delete '+item.name);
