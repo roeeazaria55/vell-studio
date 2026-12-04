@@ -263,7 +263,18 @@ const GarmentEngine=(()=>{
     if(!name||name.length>80||!Object.hasOwn(categories,displayCategory))throw Error('Choose a category and a name of up to 80 characters.');
     if(hosted){
       if(!item.account||item.account!==cacheOwner)throw Error('Reload your wardrobe.');
-      await api('?id='+encodeURIComponent(item.id),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,displayCategory})});
+      try{
+        await api('?id='+encodeURIComponent(item.id),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,displayCategory})});
+      }catch(error){
+        if(error.status)throw error;
+        // A missing response can follow a successful write. Verify from the server, bypassing the manifest cache.
+        const current=await api().then(response=>response.json()).catch(()=>null);
+        if(!current)throw Error('Save unconfirmed. Reconnect and try again.');
+        if(current.account!==item.account)throw Error('Reload your wardrobe.');
+        const saved=current.items.find(row=>row.id===item.id);
+        if(saved?.name!==name||(saved.metadata.displayCategory||'tops')!==displayCategory)
+          throw Error('Changes not saved. Select Save details to retry.');
+      }
       fetchedAt=-Infinity;
       return;
     }

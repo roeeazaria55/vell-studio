@@ -184,7 +184,7 @@ const Wardrobe=(()=>{
         const save=form.querySelector('[type=submit]');
         if(save.disabled)return;
         save.disabled=true;
-        try{await GarmentEngine.editDetails(item,name.value,category.value);await refresh()}
+        try{await GarmentEngine.editDetails(item,name.value,category.value);await refresh();toast('Wardrobe details saved')}
         catch(error){form.querySelector('output').textContent=error.message;save.disabled=false}
       };
       card.append(form);name.focus();
