@@ -74,12 +74,13 @@ const GarmentEngine=(()=>{
     };
   }
 
+  const usableQuality=quality=>quality==='passed'||quality==='fixture'&&GarmentCompiler.preview();
   function wearable(item,id){
     return item.category==='tops'&&id==='male'&&item.compiled?.characterId===id&&
-      item.compiled.quality==='passed'&&(item.account||item.compiled.blob instanceof Blob)&&item.compiled.compositionChecked===true;
+      usableQuality(item.compiled.quality)&&(item.account||item.compiled.blob instanceof Blob)&&item.compiled.compositionChecked===true;
   }
   async function save({id,name,category,source,compiled}){
-    if(category!=='tops'||compiled?.quality!=='passed'||compiled.characterId!=='male')throw Error('A processed VELL top is required.');
+    if(category!=='tops'||!usableQuality(compiled?.quality)||compiled.characterId!=='male')throw Error('A processed VELL top is required.');
     const result=await GarmentCompiler.compose(compiled,'denim');
     const frame=await createImageBitmap(result);
     const valid=frame.width===1360&&frame.height===2048;
@@ -174,14 +175,22 @@ const GarmentEngine=(()=>{
       };
     }).catch(()=>{});
   }
-  function asset(account,id,part){
-    const key=JSON.stringify(assetKey(account,id,part));
-    if(!pendingAssets.has(key))pendingAssets.set(key,cached(account,id,part).finally(()=>pendingAssets.delete(key)));
+  function asset(item,part){
+    const key=JSON.stringify(assetKey(item,part));
+    if(!pendingAssets.has(key)){
+      const pending=cached(item,part).finally(()=>{if(pendingAssets.get(key)===pending)pendingAssets.delete(key)});
+      pendingAssets.set(key,pending);
+    }
     return pendingAssets.get(key);
   }
-  const assetKey=(account,id,part)=>typeof part==='string'?[account,id,part]:[account,id,'fit',part.rigId,part.engineVersion];
-  async function cached(account,id,part){
-    const key=assetKey(account,id,part),db=await cacheDB().catch(()=>null);
+  function assetKey({account,id,compiled},part){
+    const path=typeof part==='string'?[part]:['fit',part.rigId,part.engineVersion];
+    const generation=compiled?.storageGeneration;
+    return generation?[account,id,...path,generation]:[account,id,...path];
+  }
+  async function cached(item,part){
+    const {account,id}=item;
+    const key=assetKey(item,part),db=await cacheDB().catch(()=>null);
     const hit=db&&await new Promise(resolve=>{
       const r=db.transaction('assets').objectStore('assets').get(key);
       r.onsuccess=()=>resolve(r.result);r.onerror=()=>resolve(null);
@@ -189,6 +198,7 @@ const GarmentEngine=(()=>{
     if(!account||account!==cacheOwner)throw Error('The wardrobe account changed');
     if(hit)return hit;
     const query=typeof part==='string'?{part}:{part:'fit',...part};
+    if(item.compiled?.storageGeneration)query.generation=item.compiled.storageGeneration;
     const blob=await (await api('?'+new URLSearchParams({id,...query}))).blob();
     if(!account||account!==cacheOwner)throw Error('The wardrobe account changed');
     if(db)db.transaction('assets','readwrite').objectStore('assets').put(blob,key);
@@ -219,7 +229,7 @@ const GarmentEngine=(()=>{
     GarmentCompiler.mark('wardrobe manifest',started);
     const items=data.items.map(row=>{
       const cut=row.kind==='sweatshirt'?{y:253,left:121,right:235,hand:319}:{y:254,left:122,right:233,hand:319};
-      return {...row,account:data.account,displayCategory:row.metadata.displayCategory||'tops',category:'tops',updatedAt:row.created,compiled:{...row.metadata,kind:row.kind,characterId:'male',rig:'vell-male-athletic-v1',quality:'passed',compositionChecked:true,upperPlate:true,cut}};
+      return {...row,account:data.account,displayCategory:row.metadata.displayCategory||'tops',category:'tops',updatedAt:row.created,compiled:{...row.metadata,kind:row.kind,characterId:'male',rig:'vell-male-athletic-v1',quality:'passed',compositionChecked:true,garmentOnly:row.metadata.registration?.fitMethod==='fabric-v1',upperPlate:row.metadata.registration?.fitMethod!=='fabric-v1',cut}};
     });
     return {items,selection:data.selection,library:data.library,account:data.account,outfit:{...emptyOutfit(characterId),...(characterId==='male'?data.outfit:{})}};
   }
@@ -288,7 +298,7 @@ const GarmentEngine=(()=>{
     });
     if(!updated)throw Error('Item unavailable');
   }
-  if(hosted)return {editDetails,fit:(item,rigId,engineVersion)=>asset(item.account,item.id,fitSlot(item,rigId,engineVersion)),appendLook,adoptReview,saveOutfit:changeOutfit,studio:changeOutfit,layer:async item=>({...item.compiled,blob:await asset(item.account,item.id,"layer")}),wearable,categories,read:cloudRead,save:cloudSave,remove:async id=>{await api('?id='+encodeURIComponent(id),{method:'DELETE'});fetchedAt=-Infinity;},invalidate:()=>{fetchedAt=-Infinity},
+  if(hosted)return {editDetails,fit:(item,rigId,engineVersion)=>asset(item,fitSlot(item,rigId,engineVersion)),appendLook,adoptReview,saveOutfit:changeOutfit,studio:changeOutfit,layer:async item=>({...item.compiled,blob:await asset(item,"layer")}),wearable,categories,read:cloudRead,save:cloudSave,remove:async id=>{await api('?id='+encodeURIComponent(id),{method:'DELETE'});fetchedAt=-Infinity;},invalidate:()=>{fetchedAt=-Infinity},
     setTop:(_character,id)=>changeOutfit({topId:id}),setTrousers:(_character,trousers)=>changeOutfit({trousers}),
     localItems:async()=>(await read('male')).items.filter(item=>item.compiled?.quality==='passed'),
     importItem:async item=>{await cloudSave(item);await remove(item.id)}};

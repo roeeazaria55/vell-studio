@@ -229,6 +229,73 @@ const GarmentCompiler=(()=>{
     };
   }
 
+  // The neckline and shoulder fall are measured separately from the printed torso.
+  // This path accepts transparent fabric, with anatomy supplied by the local rig.
+  async function fitFabric(processed,profileId,{offsetX=0,offsetY=0,shoulderWidth=100}={}){
+    const profile=profiles[profileId];
+    if(!profile||profile.sleeve!=='short')throw Error('Garment-only fitting is calibrated for short sleeves.');
+    if(!Number.isInteger(offsetX)||Math.abs(offsetX)>32||!Number.isInteger(offsetY)||Math.abs(offsetY)>32||
+      !Number.isInteger(shoulderWidth)||shoulderWidth<90||shoulderWidth>110)throw Error('Fitting adjustment exceeds the calibrated range.');
+    const source=await image(processed),raster=document.createElement('canvas');
+    const scale=Math.min(1,2048/Math.max(source.width,source.height));
+    const w=raster.width=Math.round(source.width*scale),h=raster.height=Math.round(source.height*scale);
+    const ctx=raster.getContext('2d',{willReadFrequently:true});
+    try{ctx.drawImage(source,0,0,w,h)}finally{source.close?.()}
+    const pixels=ctx.getImageData(0,0,w,h);
+    const {map,rows,top,bottom,left,right,background}=isolate(pixels,w,h);
+    if(background!=='source alpha')throw Error('Garment-only fitting requires transparent source fabric.');
+    const depth=bottom-top+1,span=right-left+1;
+    const shoulderRow=top+Math.round(depth*.23),shoulder=rows[shoulderRow];
+    const center=Math.round((shoulder.left+shoulder.right)/2);
+    const neckline=Array.from({length:Math.round(depth*.19)},(_,i)=>top+i)
+      .find(y=>map[y*w+center]===3&&map[(y+1)*w+center]===3&&map[(y+2)*w+center]===3);
+    if(depth<90||shoulder.count<span*.60||neckline===undefined||
+      neckline<top+depth*.035||Math.abs(center-(left+right)/2)>span*.12)
+      throw Error('Quality check failed: collar opening and shoulders could not be located.');
+    const hemRow=top+Math.round(depth*.91);
+    if(rows[hemRow].count<span*.46||bottom>=h-2||left<2||right>=w-2)
+      throw Error('Quality check failed: the fabric outline is cropped or incomplete.');
+
+    // Keep the dominant outline and its immediate antialias pixels. Internal holes are preserved.
+    for(let i=0;i<map.length;i++){
+      if(map[i]===3)continue;
+      const x=i%w;
+      if(!(x>0&&map[i-1]===3)&&!(x+1<w&&map[i+1]===3)&&map[i-w]!==3&&map[i+w]!==3)
+        pixels.data[i*4+3]=0;
+    }
+    ctx.putImageData(pixels,0,0);
+
+    const cut=cuts.denim;
+    const targetNeck=372+offsetY,targetShoulder=494+offsetY,targetHem=Math.round(cut.y*height/542)+8;
+    const targetCenter=680+offsetX,torsoScale=(targetHem-targetShoulder)/(bottom+1-shoulderRow);
+    const shoulderScale=(targetShoulder-targetNeck)/(shoulderRow-neckline);
+    const sx=595/span*shoulderWidth/100;
+    if([shoulderScale,torsoScale].some(ratio=>sx/ratio<.60||sx/ratio>1.72))
+      throw Error('Quality check failed: the required stretch exceeds the fitting limit.');
+    const output=surface(),out=output.getContext('2d');
+    const start=targetNeck-(neckline-top)*shoulderScale;
+    if(start<312)throw Error('Quality check failed: the garment would cover the protected face.');
+    const x=targetCenter-center*sx;
+    out.drawImage(raster,0,top,w,shoulderRow-top,x,start,w*sx,targetShoulder-start);
+    out.drawImage(raster,0,shoulderRow,w,bottom+1-shoulderRow,x,targetShoulder,w*sx,targetHem-targetShoulder);
+    raster.width=0;
+    const torso=out.getImageData(552,480,256,440).data;
+    const collar=out.getImageData(targetCenter-5,targetNeck-16,10,10).data;
+    let covered=0;
+    for(let i=3;i<torso.length;i+=4)covered+=Number(torso[i]>=220);
+    if(covered<256*440*.98||collar.some((alpha,i)=>i%4===3&&alpha>30)){
+      output.width=0;
+      throw Error('Quality check failed: the fitted fabric has a torso gap or covers the collar opening.');
+    }
+    let blob;
+    try{blob=await png(output)}finally{output.width=0}
+    return {processed,blob,cut,kind:profile.kind,characterId:'male',rig,quality:'passed',garmentOnly:true,upperPlate:false,
+      anchors:{neck:[targetCenter,targetNeck],leftShoulder:[Math.round(x+shoulder.left*sx),targetShoulder],
+        rightShoulder:[Math.round(x+shoulder.right*sx),targetShoulder],waist:[targetCenter,targetHem]},
+      registration:{profile:profile.name,fitMethod:'fabric-v1',sourceBounds:[left,top,right,bottom],neckline,
+        shoulderRow,offsetX,offsetY,shoulderWidth,scale:[sx,shoulderScale,torsoScale]}};
+  }
+
   async function stageExperiment(source,profile){
     const form=new FormData();
     form.set('garment',source,source.name||'garment.jpg');form.set('profile',profile);
@@ -379,5 +446,5 @@ const GarmentCompiler=(()=>{
     return blob;
   }
 
-  return {remember,stageExperiment,profiles,maskPath:upperPath,mark,metrics,composite,warm,tops,bottoms,preview,compile,compose,storedImage,processStored};
+  return {remember,stageExperiment,profiles,fitFabric,maskPath:upperPath,mark,metrics,composite,warm,tops,bottoms,preview,compile,compose,storedImage,processStored};
 })();

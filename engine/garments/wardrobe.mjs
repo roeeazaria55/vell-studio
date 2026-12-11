@@ -9,6 +9,9 @@ export async function personalWardrobe(request,env,identity){
   if(id&&!/^[a-f0-9-]{36}$/.test(id))return reply(400,{error:"Invalid item"});
   const ready="COALESCE(json_extract(metadata,'$.storageState'),'ready')='ready'";
   const key=(id,part)=>'wardrobe/'+owner+'/'+id+'/'+part;
+  const imageParts=["source","processed","layer"];
+  const fitPart="fits/female-regular-v1/mesh-v1.png";
+  const storedKey=(id,metadata,part)=>key(id,metadata.storageGeneration?"uploads/"+metadata.storageGeneration+"/"+part:part);
   if(request.method==="GET"&&!id){
     const [items,outfit,studio]=await Promise.all([sql("SELECT id,name,kind,created,metadata FROM wardrobe_items WHERE owner=? AND "+ready+" ORDER BY created DESC",owner).all(),sql("SELECT top AS topId,trousers FROM wardrobe_outfits WHERE owner=?",owner).first(),sql("SELECT selection,library FROM wardrobe_studio WHERE owner=?",owner).first()]);
     return reply(200,{selection:JSON.parse(studio?.selection||"null"),library:JSON.parse(studio?.library||"[]"),account:owner,items:items.results.map(row=>({...row,metadata:JSON.parse(row.metadata)})),outfit:outfit||{topId:null,trousers:null}});
@@ -24,26 +27,41 @@ export async function personalWardrobe(request,env,identity){
   if(id){
     const row=await sql("SELECT id,metadata FROM wardrobe_items WHERE owner=? AND id=?",owner,id).first();
     if(!row)return reply(404,{error:"Item unavailable"});
+    const metadata=JSON.parse(row.metadata);
+    const expectedGeneration=url.searchParams.get("generation");
+    if(request.method==="GET"&&expectedGeneration&&expectedGeneration!==metadata.storageGeneration)
+      return reply(404,{error:"Item changed. Refresh the wardrobe."});
     if(request.method==="GET"&&part==="fit"){
       if(url.searchParams.get("rigId")!=="female-regular-v1"||url.searchParams.get("engineVersion")!=="mesh-v1")return reply(400,{error:"Unsupported fit slot"});
-      if((JSON.parse(row.metadata).storageState||"ready")!=="ready")return reply(404,{error:"Item unavailable"});
-      const fit=await env.BUCKET.get(key(id,"fits/female-regular-v1/mesh-v1.png"));
+      if((metadata.storageState||"ready")!=="ready")return reply(404,{error:"Item unavailable"});
+      const fit=await env.BUCKET.get(storedKey(id,metadata,fitPart));
       return fit?new Response(fit.body,{headers:{"Content-Type":"image/png","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}}):reply(404,{error:"Fit unavailable"});
     }
-    if(request.method==="GET"&&["source","processed","layer"].includes(part)){
-      if((JSON.parse(row.metadata).storageState||"ready")!=="ready")return reply(404,{error:"Item unavailable"});
-      const metadata=JSON.parse(row.metadata);
+    if(request.method==="GET"&&imageParts.includes(part)){
+      if((metadata.storageState||"ready")!=="ready")return reply(404,{error:"Item unavailable"});
       const reference=metadata.reviewAssets?.[part];
       const ownPrefix="quality/"+encodeURIComponent(identity)+"/";
       if(reference&&(!reference.startsWith(ownPrefix)||!/^[a-f0-9]{64}\/(original|result|layer\/[a-f0-9]{64})$/.test(reference.slice(ownPrefix.length))))return reply(404,{error:"Image missing"});
-      const obj=await env.BUCKET.get(reference||key(id,part));
+      const obj=await env.BUCKET.get(reference||storedKey(id,metadata,part));
       if(!obj)return reply(404,{error:"Image missing"});
       return new Response(obj.body,{headers:{"Content-Type":obj.httpMetadata?.contentType||"image/png","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
     }
-    if(request.method==="DELETE"){
-      await env.DB.batch([sql("UPDATE wardrobe_outfits SET top=NULL WHERE owner=? AND top=?",owner,id),sql("UPDATE wardrobe_items SET metadata=json_set(metadata,'$.storageState','deleting') WHERE owner=? AND id=?",owner,id)]);
-      await env.BUCKET.delete(["source","processed","layer"].map(p=>key(id,p)));
-      await sql("DELETE FROM wardrobe_items WHERE owner=? AND id=?",owner,id).run();
+    if(request.method==="DELETE"&&!part){
+      const deleting=await sql(`UPDATE wardrobe_items SET metadata=json_set(metadata,'$.storageState','deleting',
+        '$.deletionToken',COALESCE(json_extract(metadata,'$.deletionToken'),?))
+        WHERE owner=? AND id=? AND json_extract(metadata,'$.storageGeneration') IS ?
+        AND (`+ready+` OR json_extract(metadata,'$.storageState')='deleting') RETURNING metadata`,
+      crypto.randomUUID(),owner,id,metadata.storageGeneration||null).first();
+      if(!deleting)return reply(409,{error:"Item changed. Refresh the wardrobe and retry."});
+      const {deletionToken}=JSON.parse(deleting.metadata);
+      const deletingItem="owner=? AND id=? AND json_extract(metadata,'$.deletionToken')=?";
+      await sql("UPDATE wardrobe_outfits SET top=NULL WHERE owner=? AND top=? AND EXISTS(SELECT 1 FROM wardrobe_items WHERE "+deletingItem+")",owner,id,owner,id,deletionToken).run();
+      try{
+        await env.BUCKET.delete([...imageParts,fitPart].map(part=>storedKey(id,metadata,part)));
+      }catch{
+        return reply(503,{error:"Deletion incomplete. Retry to finish deleting."});
+      }
+      await sql("DELETE FROM wardrobe_items WHERE "+deletingItem,owner,id,deletionToken).run();
       return reply(200,{deleted:true});
     }
   }
@@ -107,7 +125,7 @@ export async function personalWardrobe(request,env,identity){
     const newId=[hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-");
     const existing=await sql("SELECT id FROM wardrobe_items WHERE owner=? AND "+ready+" AND (id=? OR json_extract(metadata,'$.layerDigest')=?)",owner,newId,hex).first();
     if(existing)return reply(200,{id:existing.id});
-    const metadata={storageState:"ready",layerDigest:hex,reviewAssets,registration:review.registration};
+    const metadata={storageState:"ready",storageGeneration:crypto.randomUUID(),layerDigest:hex,reviewAssets,registration:review.registration};
     await sql("INSERT OR IGNORE INTO wardrobe_items VALUES (?,?,?,?,?,?)",owner,newId,data.name.trim(),kind,Date.now(),JSON.stringify(metadata)).run();
     const item=await sql("SELECT id FROM wardrobe_items WHERE owner=? AND id=? AND "+ready,owner,newId).first();
     return item?reply(201,{id:item.id}):reply(409,{error:"A previous save still needs attention"});
@@ -125,8 +143,8 @@ export async function personalWardrobe(request,env,identity){
       if(!suppliedMetadata||typeof suppliedMetadata!=="object"||Array.isArray(suppliedMetadata))throw Error();
     }catch{return reply(400,{error:"Invalid garment metadata"})}
     delete suppliedMetadata.reviewAssets;
-    const parts=["source","processed","layer"];
-    for(const p of parts){
+    delete suppliedMetadata.deletionToken;
+    for(const p of imageParts){
       const file=data.get(p);
       if(!(file instanceof File)||!file.size||!["image/png","image/webp","image/jpeg"].includes(file.type))return reply(400,{error:"Unsupported garment image"});
     }
@@ -140,29 +158,37 @@ export async function personalWardrobe(request,env,identity){
     if(prior&&(!storageState||storageState==="ready"))return reply(200,{id:newId});
     if(storageState==="deleting")return reply(409,{error:"Finish deleting this garment before uploading it again"});
     // Recognize cloud items saved before content-derived IDs were introduced.
-    const previous=await sql("SELECT id FROM wardrobe_items WHERE owner=? AND json_extract(metadata,'$.layerDigest') IS NULL",owner).all();
+    const previous=await sql("SELECT id FROM wardrobe_items WHERE owner=? AND "+ready+" AND json_extract(metadata,'$.layerDigest') IS NULL",owner).all();
     for(const row of previous.results){
       const stored=await env.BUCKET.get(key(row.id,'layer'));
       if(!stored)continue;
       const bytes=await new Response(stored.body).arrayBuffer();
       const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)).slice(0,16),b=>b.toString(16).padStart(2,"0")).join("");
-      await sql("UPDATE wardrobe_items SET metadata=json_set(metadata,'$.layerDigest',?) WHERE owner=? AND id=?",digest,owner,row.id).run();
-      if(digest===hex)return reply(200,{id:row.id});
+      const legacy=await sql("UPDATE wardrobe_items SET metadata=json_set(metadata,'$.layerDigest',?) WHERE owner=? AND id=? AND "+ready+" RETURNING id",digest,owner,row.id).first();
+      if(legacy&&digest===hex)return reply(200,{id:row.id});
     }
     const existing=await sql("SELECT id FROM wardrobe_items WHERE owner=? AND " + ready + " AND json_extract(metadata,'$.layerDigest')=?",owner,hex).first();
     if(existing)return reply(200,{id:existing.id});
-    const created=Date.now();
-    await sql("INSERT OR IGNORE INTO wardrobe_items VALUES (?,?,?,?,?,?)",owner,newId,name.trim(),kind,created,JSON.stringify({...suppliedMetadata,layerDigest:hex,storageState:"pending"})).run();
-    for(const p of parts){
-      const f=data.get(p);
-      await env.BUCKET.put(key(newId,p),f.stream(),{httpMetadata:{contentType:f.type}});
+    // Concurrent submissions must never overwrite pieces of another submission.
+    const assets={...suppliedMetadata,layerDigest:hex,storageGeneration:crypto.randomUUID(),storageState:"ready"};
+    const objectKeys=imageParts.map(part=>storedKey(newId,assets,part));
+    const discard=()=>env.BUCKET.delete(objectKeys).catch(()=>{});
+    const uploads=await Promise.allSettled(imageParts.map(async(part,index)=>{
+      const file=data.get(part);
+      return env.BUCKET.put(objectKeys[index],file.stream(),{httpMetadata:{contentType:file.type}});
+    }));
+    if(uploads.some(result=>result.status==="rejected"||!result.value)){
+      await discard();
+      return reply(503,{error:"Upload incomplete. Retry to finish saving."});
     }
-    for(const p of parts){
-      const stored=env.BUCKET.head?await env.BUCKET.head(key(newId,p)):await env.BUCKET.get(key(newId,p));
-      if(!stored)return reply(503,{error:"Upload incomplete. Retry to finish saving."});
-    }
-    await sql("UPDATE wardrobe_items SET metadata=json_set(metadata,'$.storageState','ready') WHERE owner=? AND id=? AND json_extract(metadata,'$.storageState')='pending'",owner,newId).run();
-    return reply(201,{id:newId});
+    const saved=await sql(`INSERT INTO wardrobe_items VALUES (?,?,?,?,?,?)
+      ON CONFLICT(owner,id) DO UPDATE SET name=excluded.name,kind=excluded.kind,metadata=excluded.metadata
+      WHERE json_extract(wardrobe_items.metadata,'$.storageState')='pending' RETURNING id`,
+    owner,newId,name.trim(),kind,Date.now(),JSON.stringify(assets)).first();
+    if(saved)return reply(201,{id:saved.id});
+    await discard();
+    const winner=await sql("SELECT id FROM wardrobe_items WHERE owner=? AND id=? AND "+ready,owner,newId).first();
+    return winner?reply(200,{id:winner.id}):reply(409,{error:"Item changed. Refresh the wardrobe and retry."});
   }
   return reply(405,{error:"Unsupported wardrobe request"});
 }

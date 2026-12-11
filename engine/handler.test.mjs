@@ -356,3 +356,64 @@ test("saved female fit reads only the ready garment's calibrated slot",async()=>
   assert.equal((await read("qa")).status,404);
   assert.deepEqual(reads,["wardrobe/"+owner+"/"+id+"/fits/female-regular-v1/mesh-v1.png"]);
 });
+
+test("concurrent wardrobe uploads publish a complete set and delete only that garment's assets", async t => {
+  let DatabaseSync;
+  try {({DatabaseSync}=await import("node:sqlite"))} catch{return t.skip("Requires node:sqlite")}
+  const {readFile}=await import("node:fs/promises");
+  const {personalWardrobe}=await import("./garments/wardrobe.mjs");
+  const db=new DatabaseSync(":memory:");
+  t.after(()=>db.close());
+  db.exec(await readFile(new URL("./drizzle/0004_personal_wardrobe.sql",import.meta.url),"utf8"));
+  const objects=new Map();
+  const env={DB:{prepare(query){
+    return {bind(...args){
+      const statement=db.prepare(query);
+      return {first:async()=>statement.get(...args),all:async()=>({results:statement.all(...args)}),run:async()=>statement.run(...args)};
+    }};
+  }},BUCKET:{
+    async get(key){return objects.get(key)},
+    async put(key,stream,options){
+      const body=await new Response(stream).arrayBuffer();
+      objects.set(key,{body,...options});
+      return {size:body.byteLength};
+    },
+    async delete(keys){for(const key of keys)objects.delete(key)}
+  }};
+  const layer=new Uint8Array(26),header=new DataView(layer.buffer);
+  header.setUint32(0,0x89504e47);header.setUint32(16,1360);header.setUint32(20,2048);header.setUint8(25,6);
+  const origin="https://fixture.invalid",route=origin+"/api/wardrobe";
+  const save=name=>{
+    const data=new FormData();
+    data.set("name",name);data.set("kind","shirt");
+    for(const part of ["source","processed","layer"])data.set(part,new File([part==="layer"?layer:name+part],part+".png",{type:"image/png"}));
+    return personalWardrobe(new Request(route,{method:"POST",headers:{Origin:origin,"Content-Length":"1000"},body:data}),env,"user-a");
+  };
+  const first=await Promise.all([save("First"),save("Second")]);
+  assert.deepEqual(first.map(res=>res.status).sort(),[200,201]);
+  const itemIds=await Promise.all(first.map(async res=>(await res.json()).id));
+  assert.equal(itemIds[0],itemIds[1]);
+  const id=itemIds[0],record=db.prepare("SELECT owner,name,metadata FROM wardrobe_items").get();
+  assert.equal(objects.size,3);
+  for(const part of ["source","processed"]){
+    const image=await personalWardrobe(new Request(route+"?id="+id+"&part="+part),env,"user-a");
+    assert.equal(await image.text(),record.name+part);
+  }
+  const {storageGeneration}=JSON.parse(record.metadata);
+  const key="wardrobe/"+record.owner+"/"+id+"/uploads/"+storageGeneration+"/fits/female-regular-v1/mesh-v1.png";
+  objects.set(key,{body:"synthetic fit"});
+  const url=route+"?id="+id;
+  const deletion=()=>personalWardrobe(new Request(url,{method:"DELETE",headers:{Origin:origin}}),env,"user-a");
+  const deleteObjects=env.BUCKET.delete;
+  env.BUCKET.delete=async()=>{throw Error("Offline")};
+  assert.equal((await deletion()).status,503);
+  assert.equal((await save("Retry")).status,409);
+  env.BUCKET.delete=deleteObjects;
+  assert.equal((await deletion()).status,200);
+  assert.equal(objects.size,0);
+  assert.equal((await save("Retry")).status,201);
+  assert.equal(objects.size,3);
+  assert.ok([...objects.keys()].every(path=>!path.includes(storageGeneration)));
+  const obsolete=await personalWardrobe(new Request(url+"&part=source&generation="+storageGeneration),env,"user-a");
+  assert.equal(obsolete.status,404);
+});
