@@ -17,3 +17,10 @@ Baseline development commit `23b7a2d4118d2c71fe6e456bbc8cf59186d78843`. Sites wa
 | P10 Performance | Initial full-size catalog fetches in the local Android emulator fell from 8 to 1, from 1,274,598 bytes to 207,222 bytes. Parallel writes replace sequential uploads and subsequent object-head loops. | Measure local fit, cache hit, network transfers, write-to-ready, reload and animation on physical devices. Verify approximately two seconds for save on a good network after the garment is ready. |
 
 The green trial reserved $0.50 and completed on 2026-12-03 at 12:16 UTC. This change makes no paid request and leaves approvals and limits intact. Verify dispatchable quota through the owner session, independently of historical reservations.
+
+## Personal trousers and local top checkpoint
+
+- Studio accepts transparent short-sleeve shirt cutouts without AI. For full-length trousers it accepts a transparent image or a flat-lay on a plain contrasting background. The local fitter checks the waistband, leg separation, mask holes and stretch, then preserves the independent upper slot and wardrobe state when selecting the lower slot.
+- The bottom slot uses D1 migration `0011_personal_bottom_slot.sql`. Apply it before deploying the updated Worker to any Sites environment backed by D1. Preview on the Cloud fixture server stores items in the current browser.
+- Desktop Chromium verified gallery to local fit to keep, both garments restored after reload, access denied from a second test account, and zero provider requests. The harness used real catalog-derived cutouts with SQLite and temporary object storage. Test ordinary standalone trouser photos, other cuts, physical phones and authenticated R2/D1 before acceptance.
+- The Quality Lab can align a legacy and local render and export full-resolution registration, rendering and face measurements. Complete the nine-composition matrix with the three actual R2 sources.

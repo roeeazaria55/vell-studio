@@ -38,6 +38,25 @@
     <button type="submit">Reprocess stored result</button>
   </form>
   <p id="labStatus" role="status"></p>
+  <section id="comparison" hidden aria-labelledby="comparisonTitle">
+    <h2 id="comparisonTitle">Compare aligned renders</h2>
+    <div class="comparisonControls">
+      <label>Show fitted render <input id="comparisonWipe" type="range" min="0" max="100" value="50"></label>
+      <label>Zoom <select id="comparisonZoom"><option value="fit">Fit</option><option value="native">100%</option></select></label>
+      <label>Inspect <select id="comparisonRegion">
+        <option value="full">Full figure</option><option value="collar">Collar</option><option value="leftShoulder">Left shoulder</option>
+        <option value="rightShoulder">Right shoulder</option><option value="waist">Waist</option>
+        <option value="leftHand">Left hand</option><option value="rightHand">Right hand</option>
+      </select></label>
+    </div>
+    <p id="comparisonLabels"></p>
+    <div id="comparisonScroll" tabindex="0" aria-label="Scrollable comparison">
+      <div id="comparisonStage">
+        <img id="comparisonBefore" alt="Baseline render">
+        <img id="comparisonAfter" alt="Fitted render">
+      </div>
+    </div>
+  </section>
   <div id="plates"></div>
   <section id="qualityReview" hidden>
     <label>Review notes <textarea id="reviewNotes"></textarea></label>
@@ -47,7 +66,11 @@
     <button id="rejectReview" type="button">Record quality failure</button>
     <p id="reviewStatus" role="status"></p>
   </section>
-  <details open><summary>Registration measurements</summary><pre id="diagnostics"></pre></details>
+  <details open><summary>Registration and render measurements</summary>
+    <p id="measurementStatus"></p>
+    <button type="button" id="downloadReport" disabled>Download QA report</button>
+    <pre id="diagnostics"></pre>
+  </details>
   <details><summary>Five-garment experiment plan</summary>
     <form id="experimentPlan"><label>Total ceiling (USD) <input name="budget" type="number" min="0" step=".01" value="0"></label><button>Prepare manifest</button></form>
     <p id="planStatus" role="status"></p><textarea id="planOutput" aria-label="Experiment manifest" rows="8" cols="36" readonly></textarea>

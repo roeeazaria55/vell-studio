@@ -3,6 +3,13 @@ const lab=id=>document.getElementById(id);
 const profile=lab('profile'),trousers=lab('trousers'),plates=lab('plates');
 const retained=[];
 let reviewed,upload,uploadUrl,pricing={enabled:false},remaining=0,caseRows=[];
+const fullFrame={width:1360,height:2048};
+const facePatch={x:590,y:100,width:180,height:170};
+const faceThresholds={minAlpha:240,rgbTolerance:1};
+const comparison=lab('comparison'),comparisonStage=lab('comparisonStage');
+const comparisonBefore=lab('comparisonBefore'),comparisonAfter=lab('comparisonAfter');
+const comparisonWipe=lab('comparisonWipe'),comparisonZoom=lab('comparisonZoom'),comparisonRegion=lab('comparisonRegion');
+let comparisonAnchors={},faceReference;
 for(const [id,p] of Object.entries(GarmentCompiler.profiles))profile.add(new Option(p.name+' · '+p.status,id));
 for(const [id,name] of Object.entries(GarmentCompiler.bottoms))trousers.add(new Option(name,id));
 profile.value='polo';
@@ -19,6 +26,94 @@ function panel(label,blob){
   const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener';
   const image=new Image();image.alt=label+' · open full size';image.src=url;
   link.append(image);figure.append(link,caption);plates.append(figure);
+  return url;
+}
+function clearEvidence(){
+  comparison.hidden=true;
+  comparisonBefore.removeAttribute('src');comparisonAfter.removeAttribute('src');
+  retained.splice(0).forEach(url=>URL.revokeObjectURL(url));plates.replaceChildren();
+  lab('diagnostics').textContent='';lab('measurementStatus').textContent='';
+  lab('downloadReport').disabled=true;
+}
+function showRegion(){
+  const region=comparisonRegion.value,viewport=lab('comparisonScroll');
+  if(region!=='full')comparisonZoom.value='native';
+  comparisonStage.toggleAttribute('data-native',comparisonZoom.value==='native');
+  const [x,y]=comparisonAnchors[region]||[0,0];
+  viewport.scrollTo({left:Math.max(0,x-viewport.clientWidth/2),top:Math.max(0,y-viewport.clientHeight/2)});
+}
+comparisonZoom.onchange=()=>{
+  if(comparisonZoom.value==='fit')comparisonRegion.value='full';
+  showRegion();
+};
+comparisonRegion.onchange=showRegion;
+comparisonWipe.oninput=()=>{
+  comparisonStage.style.setProperty('--wipe',comparisonWipe.value+'%');
+};
+function showComparison(before,after,baseline,anchors){
+  comparisonAnchors={...anchors,leftHand:[410,1085],rightHand:[950,1085],collar:anchors.neck};
+  comparisonBefore.src=before;
+  comparisonAfter.src=after;
+  const bottom=GarmentCompiler.bottoms[trousers.value];
+  lab('comparisonLabels').textContent=bottom+' · Left: fitted render · Right: '+baseline;
+  comparisonWipe.value='50';comparisonWipe.oninput();
+  comparisonZoom.value='fit';comparisonRegion.value='full';
+  comparison.hidden=false;showRegion();
+}
+function elapsed(start){return Math.round((performance.now()-start)*10)/10;}
+async function inspectLayer(blob){
+  const bitmap=await createImageBitmap(blob),canvas=document.createElement('canvas');
+  canvas.width=bitmap.width;canvas.height=bitmap.height;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  try{
+    ctx.drawImage(bitmap,0,0);
+    const {width,height}=canvas;
+    const pixels=ctx.getImageData(0,0,width,height).data;
+    let opaque=0,partial=0,left=width,top=height,right=-1,bottom=-1;
+    for(let i=3;i<pixels.length;i+=4){
+      if(!pixels[i])continue;
+      if(pixels[i]<255)partial++;
+      else opaque++;
+      const p=(i-3)/4,x=p%width,y=Math.floor(p/width);
+      left=Math.min(left,x);right=Math.max(right,x);
+      top=Math.min(top,y);bottom=Math.max(bottom,y);
+    }
+    return {width,height,bytes:blob.size,opaque,partial,alphaBounds:right<0?null:[left,top,right,bottom]};
+  }finally{bitmap.close();canvas.width=0}
+}
+async function readFacePatch(blob){
+  const bitmap=await createImageBitmap(blob),canvas=document.createElement('canvas');
+  const {x,y,width,height}=facePatch;
+  canvas.width=width;canvas.height=height;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  try{
+    ctx.drawImage(bitmap,-x,-y);
+    return {width:bitmap.width,height:bitmap.height,pixels:ctx.getImageData(0,0,width,height).data};
+  }finally{bitmap.close();canvas.width=0}
+}
+function originalFace(){
+  faceReference??=fetch('/studio/assets/male/base.webp').then(async response=>{
+    if(!response.ok)throw Error('Original face reference unavailable');
+    return (await readFacePatch(await response.blob())).pixels;
+  }).catch(error=>{faceReference=undefined;throw error});
+  return faceReference;
+}
+async function inspectRender(blob,reference){
+  const {width,height,pixels}=await readFacePatch(blob);
+  let comparedVisible=0,changedVisible=0,changedAlpha=0,maxVisibleDelta=0;
+  for(let i=0;i<pixels.length;i+=4){
+    if(reference[i+3]!==pixels[i+3])changedAlpha++;
+    if(reference[i+3]<faceThresholds.minAlpha)continue;
+    comparedVisible++;
+    const delta=Math.max(Math.abs(pixels[i]-reference[i]),Math.abs(pixels[i+1]-reference[i+1]),Math.abs(pixels[i+2]-reference[i+2]));
+    maxVisibleDelta=Math.max(maxVisibleDelta,delta);
+    if(delta>faceThresholds.rgbTolerance)changedVisible++;
+  }
+  return {width,height,bytes:blob.size,fullFrame:width===fullFrame.width&&height===fullFrame.height,
+    faceReference:{comparedVisible,changedVisible,changedAlpha,maxVisibleDelta}};
+}
+function passedFrameCheck({fullFrame,faceReference:face}){
+  return fullFrame&&face.comparedVisible>0&&!face.changedVisible&&!face.changedAlpha;
 }
 async function overlay(layer){
   const canvas=document.createElement('canvas');canvas.width=1360;canvas.height=2048;
@@ -40,6 +135,8 @@ async function run(event){
   const inputs=[profile,trousers,...fabricControls,lab('caseSelect'),lab('stageCase'),lab('dispatchCase'),lab('fixedRig')];
   inputs.forEach(input=>input.disabled=true);
   button.disabled=true;lab('labStatus').textContent='Loading and registering…';
+  const started=performance.now();
+  clearEvidence();
   try{
     reviewed=null;lab('qualityReview').hidden=true;lab('visualApproval').checked=false;
     const id=lab('caseSelect').value;
@@ -54,40 +151,68 @@ async function run(event){
       ]):Promise.all([GarmentCompiler.storedImage('original'),GarmentCompiler.storedImage('result')]));
     }
     const [source,raw]=await storedCases.get(id).catch(error=>{storedCases.delete(id);throw error});
-    retained.splice(0).forEach(url=>URL.revokeObjectURL(url));plates.replaceChildren();
+    const loadMs=elapsed(started);
     if(source)panel('Source garment',source);
     panel('Stored provider output',raw);
     const fixed=fabricMode.checked,selected=GarmentCompiler.profiles[profile.value];
     const settings=fabricSettings();
-    const next=await (fixed?GarmentCompiler.fitFabric(raw,profile.value,{
+    const fitStart=performance.now(),next=await (fixed?GarmentCompiler.fitFabric(raw,profile.value,{
       offsetX:lab('fabricX').valueAsNumber,offsetY:lab('fabricY').valueAsNumber,
       shoulderWidth:lab('fabricWidth').valueAsNumber
     }):GarmentCompiler.processStored(raw,selected.kind,profile.value));
+    const fitMs=elapsed(fitStart);
     const guide=await overlay(next);
     const choices=fixed?Object.keys(GarmentCompiler.bottoms):[trousers.value];
-    const comparisons=new Map();
-    for(const choice of choices)comparisons.set(choice,await GarmentCompiler.compose(next,choice));
+    const comparisons=new Map(),renders={};
+    const reference=await originalFace();
+    for(const choice of choices){
+      const renderStart=performance.now(),blob=await GarmentCompiler.compose(next,choice);
+      const timings={total:elapsed(renderStart),stages:GarmentCompiler.metrics.slice(-3)};
+      comparisons.set(choice,blob);
+      renders[choice]={...await inspectRender(blob,reference),timings};
+    }
     const after=comparisons.get(trousers.value);
     panel('Processed layer',next.blob);panel('Registration landmarks and occlusion outline',guide);
+    let baseline='original catalog',beforeUrl='/studio/assets/male/'+trousers.value+'.webp',baselineError;
     try{
       const legacy=await GarmentCompiler.processStored(raw,'shirt');
-      panel('Before · legacy registration',await GarmentCompiler.compose(legacy,trousers.value));
+      const before=await GarmentCompiler.compose(legacy,trousers.value);
+      beforeUrl=panel('Before · legacy registration',before);
+      baseline='legacy registration';
     }catch(error){
-      if(!fixed)console.info('Legacy comparison unavailable',error.message);
+      baselineError=error.message;
     }
-    for(const [choice,comparison] of comparisons)
-      panel((fixed?'After · local fabric fit · ':'After · profiled registration · ')+GarmentCompiler.bottoms[choice],comparison);
-    reviewed={source,next,after,id,profile:profile.value,trousers:trousers.value,fixed,settings,comparisons};
+    let afterUrl;
+    for(const [choice,blob] of comparisons){
+      const url=panel((fixed?'After · local fabric fit · ':'After · profiled registration · ')+GarmentCompiler.bottoms[choice],blob);
+      if(choice===trousers.value)afterUrl=url;
+    }
+    showComparison(beforeUrl,afterUrl,baseline,next.anchors);
+    const report={caseId:id||null,profile:profile.value,rigId:next.rig,baseline,baselineError,
+      timingsMs:{load:loadMs,fit:fitMs,total:0},layer:await inspectLayer(next.blob),registration:next.registration,
+      faceReferencePatch:{...facePatch,...faceThresholds},renders};
+    report.timingsMs.total=elapsed(started);
+    reviewed={source,next,after,id,profile:profile.value,trousers:trousers.value,fixed,settings,report};
     lab('qualityReview').hidden=!source||(fixed&&!id);
     lab('visualApprovalText').textContent=fixed?'I inspected the full-size fit with all three trousers':'I inspected this garment on the selected trousers';
-    lab('diagnostics').textContent=JSON.stringify(next.registration,null,2);
+    const unchanged=Object.values(renders).filter(passedFrameCheck).length;
+    lab('measurementStatus').textContent=unchanged+' of '+choices.length+' renders passed dimensions and the original face patch check. Inspect collar, shoulders, hands and waist visually.';
+    lab('diagnostics').textContent=JSON.stringify(report,null,2);
+    lab('downloadReport').disabled=false;
     lab('labStatus').textContent='Preview ready. Open a panel to inspect its full resolution.';
   }catch(error){lab('labStatus').textContent=error.message;lab('qualityReview').hidden=!lab('caseSelect').value}
   finally{button.disabled=false;inputs.forEach(input=>input.disabled=false);lab('stageCase').disabled=!upload;updateApproval()}
 }
-document.querySelector('main > form').addEventListener('submit',event=>{
-  retained.splice(0).forEach(url=>URL.revokeObjectURL(url));plates.replaceChildren();run(event);
-});
+document.querySelector('main > form').addEventListener('submit',run);
+lab('downloadReport').onclick=()=>{
+  if(!reviewed?.report)return;
+  const blob=new Blob([JSON.stringify(reviewed.report,null,2)+'\n'],{type:'application/json'});
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(blob);
+  link.download='vell-qa-'+(reviewed.id||'france-benchmark')+'.json';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
 
 async function experiment(action='',id='',options={}){
   const response=await fetch('/api/garments/experiment?'+new URLSearchParams({action,id}),options);
@@ -162,7 +287,7 @@ lab('caseSelect').onchange=()=>{
   }
   else {profile.value='polo';fabricMode.checked=false;}
   fabricMode.onchange();
-  retained.splice(0).forEach(url=>URL.revokeObjectURL(url));plates.replaceChildren();run();
+  run();
 };
 lab('approveCase').onchange=updateApproval;
 lab('dispatchCase').onclick=async()=>{
@@ -187,10 +312,10 @@ async function saveReview(decision){
   const name=lab('wardrobeName').value.trim();
   if(decision==='passed'&&!name)throw Error('Enter a wardrobe name');
   if(decision==='passed'){
-    for(const trousers of Object.keys(GarmentCompiler.bottoms)){
-      const proof=await createImageBitmap(current.comparisons.get(trousers)||await GarmentCompiler.compose(current.next,trousers));
-      const valid=proof.width===1360&&proof.height===2048;proof.close();
-      if(!valid)throw Error('Composition failed for '+trousers);
+    for(const choice of Object.keys(GarmentCompiler.bottoms)){
+      const measured=current.report.renders[choice]||
+        await inspectRender(await GarmentCompiler.compose(current.next,choice),await originalFace());
+      if(!passedFrameCheck(measured))throw Error('Dimensions or original face check failed for '+GarmentCompiler.bottoms[choice]);
     }
     body.set('layer',current.next.blob,'layer.png');body.set('comparison',current.after,'comparison.png');
   }
