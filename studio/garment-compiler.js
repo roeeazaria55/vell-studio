@@ -296,6 +296,124 @@ const GarmentCompiler=(()=>{
         shoulderRow,offsetX,offsetY,shoulderWidth,scale:[sx,shoulderScale,torsoScale]}};
   }
 
+  function largestInteriorGap(map,w,left,top,right,bottom){
+    const boxWidth=right-left+3,boxHeight=bottom-top+3;
+    const seen=new Uint8Array(boxWidth*boxHeight),queue=new Int32Array(seen.length);
+    function enqueue(i){
+      if(seen[i])return;
+      const x=i%boxWidth,y=Math.floor(i/boxWidth);
+      if(map[(top+y-1)*w+left+x-1]===3)return;
+      seen[i]=1;queue[end++]=i;
+    }
+    let end=0;
+    function area(start){
+      end=0;enqueue(start);
+      for(let read=0;read<end;read++){
+        const i=queue[read],x=i%boxWidth;
+        if(x>0)enqueue(i-1);
+        if(x<boxWidth-1)enqueue(i+1);
+        if(i>=boxWidth)enqueue(i-boxWidth);
+        if(i+boxWidth<seen.length)enqueue(i+boxWidth);
+      }
+      return end;
+    }
+    area(0);
+    let largest=0;
+    for(let i=0;i<seen.length;i++)if(!seen[i])largest=Math.max(largest,area(i));
+    return largest;
+  }
+
+  async function fitTrousers(photo){
+    if(!['image/png','image/jpeg','image/webp'].includes(photo.type)||photo.size>7*1024*1024)
+      throw Error('Choose a PNG, JPEG or WebP under 7 MB.');
+    const source=await image(photo);
+    const raster=document.createElement('canvas');
+    const scale=Math.min(1,2048/Math.max(source.width,source.height));
+    const w=raster.width=Math.round(source.width*scale),h=raster.height=Math.round(source.height*scale);
+    const ctx=raster.getContext('2d',{willReadFrequently:true});
+    try{ctx.drawImage(source,0,0,w,h)}finally{source.close?.()}
+    const pixels=ctx.getImageData(0,0,w,h);
+    const {map,rows,top,bottom,left,right,background}=isolate(pixels,w,h);
+    const depth=bottom-top+1,span=right-left+1;
+    if(depth<200||depth/span<1.55||depth/span>3.7||
+      top<1||bottom>=h-1||left<1||right>=w-1)
+      throw Error('Show the complete waistband and two full-length legs against a plain contrasting backdrop.');
+    const waistRow=rows[top+Math.round(depth*.045)];
+    const center=(waistRow.left+waistRow.right)/2;
+    const waistWidth=waistRow.right-waistRow.left+1;
+    if(waistRow.count<waistWidth*.92||waistWidth<span*.58)
+      throw Error('The waistband must face the camera and remain fully visible.');
+
+    function legPair(y){
+      const legs=[];
+      for(let x=left;x<=right;x++){
+        if(map[y*w+x]!==3)continue;
+        const first=x;
+        while(x<right&&map[y*w+x+1]===3)x++;
+        if(x-first>span*.09)legs.push({x:(first+x)/2,width:x-first+1,left:first,right:x});
+      }
+      return legs.length===2&&legs[0].x<center&&legs[1].x>center&&legs[1].left-legs[0].right>=span*.022?legs:null;
+    }
+    const knee=top+Math.round(depth*.57),ankle=top+Math.round(depth*.91);
+    const knees=legPair(knee),ankles=legPair(ankle);
+    if(!knees||!ankles||Math.min(...ankles.map(a=>a.width))/Math.max(...ankles.map(a=>a.width))<.66)
+      throw Error('Separate both trouser legs and keep both hems at similar heights.');
+    const splitStart=top+Math.round(depth*.085);
+    const split=Array.from({length:knee-splitStart},(_,i)=>splitStart+i)
+      .find(y=>legPair(y)&&legPair(y+3)&&legPair(y+6));
+    if(split===undefined||split>top+depth*.50)
+      throw Error('The crotch and leg separation could not be registered.');
+
+    const gap=largestInteriorGap(map,w,left,top,right,bottom);
+    if(gap>Math.max(10,span*depth*.00035))throw Error('The trouser mask contains holes. Try a clearer photo.');
+
+    const target=cuts.denim;
+    const sx=(target.right-target.left)*width/360/waistWidth;
+    const targetCenter=(target.left+target.right)*width/720;
+    const yAnchors=[top,split,knee,bottom+1];
+    const belt=target.y-4,hem=509;
+    const fork=Math.min(307,Math.max(276,belt+(hem-belt)*(split-top)/depth));
+    const fittedY=[belt,fork,396,hem].map(y=>Math.round(y*height/542));
+    const scales=fittedY.slice(1).map((y,i)=>(y-fittedY[i])/(yAnchors[i+1]-yAnchors[i]));
+    const shoeCenters=[148,207].map(x=>x*width/360);
+    const legOffset=ankles.map((a,i)=>shoeCenters[i]-(targetCenter+(a.x-center)*sx));
+    if(Math.max(...legOffset.map(Math.abs))>62||scales.some(sy=>sx/sy<.55||sx/sy>1.8))
+      throw Error('This silhouette would need too much stretching or falls outside the shoe positions.');
+
+    for(let i=0;i<map.length;i++){
+      if(map[i]===3)continue;
+      const x=i%w;
+      const edge=(x>0&&map[i-1]===3)||(x+1<w&&map[i+1]===3)||map[i-w]===3||map[i+w]===3;
+      if(!edge||background!=='source alpha')pixels.data[i*4+3]=0;
+    }
+    ctx.putImageData(pixels,0,0);
+    const output=surface(),out=output.getContext('2d');
+    const x=targetCenter-center*sx;
+    out.drawImage(raster,0,top,w,split-top,x,fittedY[0],w*sx,fittedY[1]-fittedY[0]);
+    // Each lower leg moves gradually toward its own shoe. Preserve the original
+    // widths and keep the upper join fixed so the crotch and pockets stay intact.
+    const half=Math.round(center);
+    for(let segment=1;segment<scales.length;segment++){
+      const start=yAnchors[segment],end=yAnchors[segment+1],sy=scales[segment];
+      for(let row=start;row<end;row++){
+        const y=Math.round(fittedY[segment]+(row-start)*sy);
+        const next=Math.round(fittedY[segment]+(row+1-start)*sy);
+        if(next===y)continue;
+        const t=Math.min(1,(row-split)/(ankle-split)),shift=t*t*(3-2*t);
+        out.drawImage(raster,0,row,half,1,x+legOffset[0]*shift,y,half*sx,next-y);
+        out.drawImage(raster,half,row,w-half,1,x+half*sx+legOffset[1]*shift,y,(w-half)*sx,next-y);
+      }
+    }
+    raster.width=0;
+    let blob;
+    try{blob=await png(output)}finally{output.width=0}
+    const sourceLeg=(pair,y)=>pair.map(a=>[a.x,y]);
+    return {blob,processed:photo,cut:target,kind:'trousers',characterId:'male',rig,quality:'passed',
+      anchors:{waist:[center,top],knees:sourceLeg(knees,knee),ankles:sourceLeg(ankles,ankle)},
+      occlusion:{hips:true,legs:true,shoes:'denim'},
+      registration:{fitMethod:'trousers-v1',background,sourceBounds:[left,top,right,bottom],split,largestInteriorGap:gap,scales:[sx,...scales],legOffset}};
+  }
+
   async function stageExperiment(source,profile){
     const form=new FormData();
     form.set('garment',source,source.name||'garment.jpg');form.set('profile',profile);
@@ -366,13 +484,13 @@ const GarmentCompiler=(()=>{
     composites.set(key,Promise.resolve(blob));
     if(composites.size>cacheLimit)composites.delete(composites.keys().next().value);
   }
-  async function composite(key,load,bottom){
+  async function composite(key,load,bottom,loadBottom){
     const hit=composites.get(key);
     if(hit){composites.delete(key);composites.set(key,hit);return hit}
     const pending=(async()=>{
-      const start=performance.now(),layer=await load();
+      const start=performance.now(),[layer,personal]=await Promise.all([load(),loadBottom?.()]);
       mark('layer cache or download',start);
-      return compose(layer,bottom);
+      return compose(layer,bottom,personal);
     })().catch(error=>{if(composites.get(key)===pending)forget(composites,key);throw error});
     composites.set(key,pending);
     if(composites.size>cacheLimit)forget(composites,composites.keys().next().value);
@@ -390,28 +508,41 @@ const GarmentCompiler=(()=>{
     });
   }
 
-  async function compose(layer,bottom){
-    const target=layer?.cut||cuts.denim,lower=cuts[bottom];
-    if(!lower||layer&&layer.rig!==rig)throw Error('This garment frame is incompatible');
+  async function compose(layer,bottom,personal){
+    const target=layer?.cut||cuts.denim,lower=personal?.cut||cuts[bottom];
+    if(!lower||layer&&layer.rig!==rig||personal&&(personal.rig!==rig||personal.kind!=='trousers'))
+      throw Error('This garment frame is incompatible');
     const decodeStart=performance.now();
     const [pants,body,top]=await Promise.all([
-      base(bottom),base('base'),layer?image(layer.blob):base('denim')
+      personal?image(personal.blob):base(bottom),base('base'),layer?image(layer.blob):base('denim')
     ]);
     mark('decode',decodeStart);
     const drawStart=performance.now();
     const canvas=surface(),ctx=canvas.getContext('2d');
     ctx.scale(width/360,height/542);
     const sy=(542-target.y)/(542-lower.y),sx=(target.right-target.left)/(lower.right-lower.left);
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(target.left,target.y-2);ctx.lineTo(target.right,target.y-2);
-    ctx.lineTo(target.right+4,target.hand);ctx.lineTo(360,target.hand);
-    ctx.lineTo(360,542);ctx.lineTo(0,542);ctx.lineTo(0,target.hand);
-    ctx.lineTo(target.left-4,target.hand);ctx.closePath();ctx.clip();
-    ctx.translate(target.left-sx*lower.left,target.y-sy*lower.y);
-    ctx.scale(sx,sy);
-    ctx.drawImage(pants,0,0,360,542);
-    ctx.restore();
+    if(personal){
+      const shoes=await base('denim');
+      ctx.save();
+      ctx.clip(new Path2D('M120 502H173V542H120Z M185 502H238V542H185Z'));
+      ctx.drawImage(shoes,0,0,360,542);
+      ctx.restore();
+      ctx.save();
+      ctx.translate(target.left-sx*lower.left,target.y-sy*lower.y);
+      ctx.scale(sx,sy);
+      try{ctx.drawImage(pants,0,0,360,542)}finally{pants.close?.();ctx.restore()}
+    }else{
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(target.left,target.y-2);ctx.lineTo(target.right,target.y-2);
+      ctx.lineTo(target.right+4,target.hand);ctx.lineTo(360,target.hand);
+      ctx.lineTo(360,542);ctx.lineTo(0,542);ctx.lineTo(0,target.hand);
+      ctx.lineTo(target.left-4,target.hand);ctx.closePath();ctx.clip();
+      ctx.translate(target.left-sx*lower.left,target.y-sy*lower.y);
+      ctx.scale(sx,sy);
+      ctx.drawImage(pants,0,0,360,542);
+      ctx.restore();
+    }
     ctx.save();
     ctx.globalCompositeOperation='source-atop';
     const shadow=ctx.createLinearGradient(0,target.y-2,0,target.y+9);
@@ -446,5 +577,5 @@ const GarmentCompiler=(()=>{
     return blob;
   }
 
-  return {remember,stageExperiment,profiles,fitFabric,maskPath:upperPath,mark,metrics,composite,warm,tops,bottoms,preview,compile,compose,storedImage,processStored};
+  return {remember,stageExperiment,profiles,fitFabric,fitTrousers,maskPath:upperPath,mark,metrics,composite,warm,tops,bottoms,preview,compile,compose,storedImage,processStored};
 })();

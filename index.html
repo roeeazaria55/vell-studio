@@ -118,7 +118,9 @@
 <input type="file" id="garmentGalleryInput" accept="image/*" hidden>
 <label for="garmentName">Item name</label><input id="garmentName" required maxlength="80">
 <label for="garmentCategory">Category</label><select id="garmentCategory" required></select>
+<p id="trousersInputNote" hidden>Photograph full-length trousers laid flat on a plain contrasting background, with both legs visible. Transparent PNG also works.</p>
 <label id="garmentKindLabel" for="garmentKind" hidden>Top type</label><select id="garmentKind" hidden></select>
+<label id="localTopChoice" hidden><input id="localTop" type="checkbox"> Fit a transparent shirt PNG locally · no AI</label>
 <p id="garmentMessage" role="status"></p><p id="scanQuota" role="status" hidden></p><p id="scanRetryReason" hidden></p><button type="button" class="opt" id="checkScanStatus" hidden>Check last scan</button><button type="button" class="opt" id="retryPaidScan" hidden>Review paid retry</button><button type="button" class="opt" id="retryStoredScan" hidden>Reprocess saved result</button>
 <footer><button type="button" class="opt" id="deleteGarment" hidden>Delete</button><button type="submit" class="opt" id="saveGarment" disabled>ADD TO WARDROBE</button></footer>
 </form></dialog>

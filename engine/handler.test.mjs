@@ -365,6 +365,7 @@ test("concurrent wardrobe uploads publish a complete set and delete only that ga
   const db=new DatabaseSync(":memory:");
   t.after(()=>db.close());
   db.exec(await readFile(new URL("./drizzle/0004_personal_wardrobe.sql",import.meta.url),"utf8"));
+  db.exec(await readFile(new URL("./drizzle/0011_personal_bottom_slot.sql",import.meta.url),"utf8"));
   const objects=new Map();
   const env={DB:{prepare(query){
     return {bind(...args){
@@ -416,4 +417,124 @@ test("concurrent wardrobe uploads publish a complete set and delete only that ga
   assert.ok([...objects.keys()].every(path=>!path.includes(storageGeneration)));
   const obsolete=await personalWardrobe(new Request(url+"&part=source&generation="+storageGeneration),env,"user-a");
   assert.equal(obsolete.status,404);
+});
+
+test("personal outfit saves slot choices and body state together while preserving existing presets",async t=>{
+  let DatabaseSync;
+  try{({DatabaseSync}=await import("node:sqlite"))}catch{return t.skip("Requires node:sqlite")}
+  const {readFile}=await import("node:fs/promises");
+  const {personalWardrobe}=await import("./garments/wardrobe.mjs");
+  const db=new DatabaseSync(":memory:");
+  t.after(()=>db.close());
+  for(const migration of ["0004_personal_wardrobe","0005_outfit_studio"])
+    db.exec(await readFile(new URL("./drizzle/"+migration+".sql",import.meta.url),"utf8"));
+  const identity="owner",other="other",owner=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(identity));
+  const account=Buffer.from(owner).toString("hex");
+  const topId=crypto.randomUUID();
+  db.prepare("INSERT INTO wardrobe_outfits VALUES(?,?,?)").run(account,topId,"night");
+  db.prepare("INSERT INTO wardrobe_items VALUES(?,?,?,?,?,?)").run(account,topId,"Tee","shirt",1,"{}");
+  db.exec(await readFile(new URL("./drizzle/0011_personal_bottom_slot.sql",import.meta.url),"utf8"));
+  const objects=new Map();
+  const env={DB:{
+    prepare(query){return {bind(...args){
+      const statement=db.prepare(query);
+      return {query,args,first:async()=>statement.get(...args),all:async()=>({results:statement.all(...args)}),run:async()=>statement.run(...args)};
+    }}},
+    async batch(statements){
+      db.exec("BEGIN");
+      try{
+        const result=statements.map(({query,args})=>({results:db.prepare(query).all(...args)}));
+        db.exec("COMMIT");
+        return result;
+      }catch(error){db.exec("ROLLBACK");throw error}
+    }
+  },BUCKET:{
+    async put(key,stream,options){
+      const body=await new Response(stream).arrayBuffer();
+      objects.set(key,{body,...options});
+      return {size:body.byteLength};
+    },
+    async get(key){return objects.get(key)},
+    async delete(keys){for(const key of keys)objects.delete(key)}
+  }};
+  const origin="https://fixture.invalid",route=origin+"/api/wardrobe";
+  const send=(method="GET",query="",body,who=identity)=>personalWardrobe(new Request(route+query,{
+    method,headers:{Origin:origin,"Content-Length":"1000"},body:body instanceof FormData?body:body&&JSON.stringify(body)
+  }),env,who);
+  const layer=new Uint8Array(26),header=new DataView(layer.buffer);
+  header.setUint32(0,0x89504e47);header.setUint32(16,1360);header.setUint32(20,2048);header.setUint8(25,6);
+  const form=new FormData();
+  form.set("name","Personal trousers");
+  form.set("kind","trousers");
+  form.set("source",new File(["source fixture"],"source.png",{type:"image/png"}));
+  form.set("layer",new File([layer],"layer.png",{type:"image/png"}));
+  const upload=await send("POST","",form);
+  assert.equal(upload.status,201);
+  const {id:bottomId}=await upload.json(),query="?id="+bottomId;
+  assert.equal(objects.size,2);
+  const source=await send("GET",query+"&part=source");
+  const processed=await send("GET",query+"&part=processed");
+  assert.equal(await processed.text(),await source.text());
+  form.set("kind","shirt");
+  assert.equal((await send("POST","",form)).status,400);
+  form.set("metadata",JSON.stringify({registration:{fitMethod:"fabric-v1"}}));
+  layer[9]=1;
+  form.set("layer",new File([layer],"layer.png",{type:"image/png"}));
+  const localTee=await send("POST","",form);
+  assert.equal(localTee.status,201);
+  const {id:localTeeId}=await localTee.json();
+  assert.equal((await (await send("GET","?id="+localTeeId+"&part=processed")).text()),"source fixture");
+  assert.equal((await send("DELETE","?id="+localTeeId)).status,200);
+  const selection={source:"wardrobe",characterId:"male",look:2,build:"Athletic",height:188};
+  assert.equal((await send("PATCH","",{bottomId,selection},other)).status,404);
+  assert.equal((await send("PATCH","",{topId:bottomId,selection})).status,404);
+  assert.equal((await send("PATCH","",{bottomId:topId,selection})).status,404);
+  assert.equal((await send("PATCH","",{bottomId,selection:{...selection,height:201}})).status,400);
+  assert.equal((await send()).status,200);
+  assert.equal((await (await send()).json()).selection,null);
+  assert.equal((await send("PATCH","",{bottomId,selection})).status,200);
+  let restored=await (await send()).json();
+  assert.deepEqual(restored.selection,selection);
+  assert.deepEqual(restored.outfit,{topId,bottomId,trousers:"night"});
+  const catalog={source:"catalog",characterId:"female",look:4,build:"Regular",height:168};
+  assert.equal((await send("PATCH","",{selection:catalog})).status,200);
+  restored=await (await send()).json();
+  assert.deepEqual(restored.selection,catalog);
+  assert.deepEqual(restored.outfit,{topId,bottomId,trousers:"night"});
+  assert.equal((await send("DELETE",query)).status,200);
+  restored=await (await send()).json();
+  assert.deepEqual(restored.outfit,{topId,bottomId:null,trousers:"night"});
+  assert.deepEqual(restored.selection,catalog);
+  assert.equal(objects.size,0);
+});
+
+test("Studio queues body and outfit changes in order with the body active at selection time",async()=>{
+  const {readFile}=await import("node:fs/promises");
+  const {runInNewContext}=await import("node:vm");
+  const source=await readFile(new URL("../studio/app.js",import.meta.url),"utf8");
+  const start=source.indexOf("function hasWardrobeOutfit("),end=source.indexOf("let wipeInProgress",start);
+  assert.ok(start>=0&&end>start);
+  let release;
+  const gate=new Promise(resolve=>{release=resolve});
+  const calls=[],errors=[],dataset={trial:"owner"},S={characterId:"male",look:2,activeSource:"wardrobe",build:"Athletic",height:185};
+  const controller=runInNewContext(source.slice(start,end)+"\nOutfitController",{
+    S,document:{documentElement:{dataset}},toast:error=>errors.push(error),
+    GarmentEngine:{async studio(patch){
+      calls.push(JSON.parse(JSON.stringify(patch)));
+      if(calls.length===1)await gate;
+    }}
+  });
+  const topId=crypto.randomUUID(),bottomId=crypto.randomUUID();
+  const first=controller.persist({source:"wardrobe",characterId:"male",look:2},{topId,bottomId});
+  Object.assign(S,{characterId:"female",look:4,build:"Regular",height:168});
+  const second=controller.persist({source:"catalog",characterId:"female",look:4});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(calls,[{topId,bottomId,selection:{source:"wardrobe",characterId:"male",look:2,build:"Athletic",height:185}}]);
+  release();
+  await Promise.all([first,second]);
+  assert.deepEqual(calls[1],{selection:{source:"catalog",characterId:"female",look:4,build:"Regular",height:168}});
+  assert.deepEqual(errors,[]);
+  dataset.trial="signin";
+  await controller.persist({source:"catalog",characterId:"female",look:3});
+  assert.equal(calls.length,2);
 });

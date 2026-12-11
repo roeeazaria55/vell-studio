@@ -81,7 +81,7 @@ const Wardrobe=(()=>{
   function render(){
     const {items,outfit}=snapshot;
     for(const button of byId('wardrobeTrousers').children){
-      button.setAttribute('aria-pressed',String(button.dataset.trousers===(outfit.trousers||'denim')));
+      button.setAttribute('aria-pressed',String(!outfit.bottomId&&button.dataset.trousers===(outfit.trousers||'denim')));
     }
     const focused=document.activeElement?.dataset;
     clearCards();
@@ -97,7 +97,7 @@ const Wardrobe=(()=>{
     for(const button of byId('wardrobeCategories').children){
       button.setAttribute('aria-pressed',String(button.dataset.category===group));
     }
-    const visible=items.filter(item=>GarmentEngine.wearable(item,'male'));
+    const visible=items.filter(item=>item.category===group&&GarmentEngine.wearable(item,'male'));
     status(visible.length?'Ready':'No '+categories[group][0].toLowerCase()+' saved.');
     for(const item of visible){
       const slot=categories[item.category][1];
@@ -120,7 +120,7 @@ const Wardrobe=(()=>{
       select.append(img,name);
       const action=document.createElement('button');
       action.type='button';action.textContent='TRY ON';
-      action.onclick=select.onclick=()=>toggle(item.id,false);
+      action.onclick=select.onclick=()=>toggle(item,false);
 
       const edit=document.createElement('button');
       edit.type='button';
@@ -128,7 +128,7 @@ const Wardrobe=(()=>{
       card.append(select,action);
       if(selected){
         const off=document.createElement('button');off.type='button';off.textContent='TAKE OFF';
-        off.onclick=()=>toggle(item.id,true);card.append(off);
+        off.onclick=()=>toggle(item,true);card.append(off);
       }
       if(ownerScan()&&characterId==='female'&&S.build==='Regular'&&item.kind==='shirt'&&GarmentEngine.fit){
         const preview=document.createElement('button');
@@ -216,8 +216,8 @@ const Wardrobe=(()=>{
     return url;
   }
   let rendering=false,queued,afterScan;
-  async function equip(patch,verified){
-    if(rendering){queued=patch;afterScan=null;return;}
+  async function equip(patch,verified,{persist=true,commitHistory=true}={}){
+    if(rendering){queued={...queued,...patch};afterScan=null;return;}
     rendering=true;
     status('Wearing…');
     try{
@@ -225,15 +225,16 @@ const Wardrobe=(()=>{
       const outfit={...data.outfit,...patch};
       if(outfit.topId&&!data.items.some(item=>item.id===outfit.topId&&GarmentEngine.wearable(item,model)))throw Error('Wearable layer is unavailable');
       if(!await showLook(S.look,{items:data.items,outfit,verified})||model!==characterId)throw Error('The scan was interrupted. Select the garment again.');
-      if(GarmentEngine.saveOutfit)await GarmentEngine.saveOutfit(patch);
-      else{
+      if(persist&&GarmentEngine.saveOutfit)await OutfitController.persist({source:'wardrobe',characterId:model,look:S.look},patch);
+      else if(persist){
         if(Object.hasOwn(patch,'topId'))await GarmentEngine.setTop(model,patch.topId);
+        if(Object.hasOwn(patch,'bottomId'))await GarmentEngine.setBottom(model,patch.bottomId);
         if(Object.hasOwn(patch,'trousers'))await GarmentEngine.setTrousers(model,patch.trousers);
+        OutfitController.persist({source:'wardrobe',characterId:model,look:S.look});
       }
       S.activeSource='wardrobe';
-      S.wardrobeSnapshot={topId:outfit.topId,trousers:outfit.trousers||'denim'};
-      OutfitController.persist({source:'wardrobe',characterId:model,look:S.look});
-      commit();
+      S.wardrobeSnapshot={topId:outfit.topId,bottomId:outfit.bottomId,trousers:outfit.trousers||'denim'};
+      if(commitHistory)commit();
       await refresh();
     }catch(error){trace(error.message,true);throw error}
     finally{
@@ -243,12 +244,12 @@ const Wardrobe=(()=>{
       else if(next&&characterId==='male')equip(next).catch(error=>toast(error.message));
     }
   }
-  async function toggle(id,selected){
+  async function toggle(item,selected){
     try{
       if(characterId!=='male')pickCharacter('male');
       setMode(false);if(mobile.matches)openSheet('');
-      trace(selected?'Taking off garment':'Trying on '+id);
-      await equip({topId:selected?null:id});
+      trace(selected?'Taking off garment':'Trying on '+item.id);
+      await equip({[categories[item.category][1]]:selected?null:item.id});
       trace('Outfit saved');
     }
     catch(error){status(error.message);toast(error.message)}
@@ -310,7 +311,7 @@ const Wardrobe=(()=>{
     byId('retryPaidScan').disabled=active;
     byId('checkScanStatus').disabled=active;
     for(const id of ['saveGarment','deleteGarment','closeGarment','openGarmentCamera',
-      'pickGarmentGallery','nativeGarmentCamera','takeGarmentPhoto','garmentName','garmentCategory','garmentKind']){
+      'pickGarmentGallery','nativeGarmentCamera','takeGarmentPhoto','garmentName','garmentCategory','garmentKind','localTop']){
       byId(id).disabled=active;
     }
     for(const edge of edges)byId('crop'+edge).disabled=active;
@@ -343,6 +344,17 @@ const Wardrobe=(()=>{
     const visible=characterId==='male'&&byId('garmentCategory').value==='tops';
     byId('garmentKind').hidden=!visible;
     byId('garmentKindLabel').hidden=!visible;
+    const trousers=byId('garmentCategory').value==='bottoms';
+    const localTop=visible&&byId('garmentKind').value==='shirt';
+    byId('localTopChoice').hidden=!localTop;
+    if(!localTop)byId('localTop').checked=false;
+    const local=trousers||byId('localTop').checked;
+    byId('trousersInputNote').hidden=!trousers;
+    byId('garmentCrop').hidden=local||!previewUrl;
+    if(local){
+      resetCrop();
+      for(const id of ['retryStoredScan','retryPaidScan','checkScanStatus','scanQuota','scanRetryReason'])byId(id).hidden=true;
+    }else byId('checkScanStatus').hidden=!ownerScan();
   }
   function openEditor(item){
     resetEditor();
@@ -350,9 +362,9 @@ const Wardrobe=(()=>{
     byId('saveGarment').textContent=ownerScan()&&!item?'Process garment':'Add to wardrobe';
     byId('garmentTitle').textContent=item?'Edit garment':'Scan garment';
     byId('garmentCategory').value=item?.category||group;
+    byId('garmentKind').value=item?.category==='tops'?item.compiled?.kind||'shirt':'shirt';
     showKind();
     if(item){
-      byId('garmentKind').value=item.compiled?.kind||'shirt';
       itemId=item.id;
       byId('garmentName').value=item.name;
       byId('deleteGarment').hidden=false;
@@ -387,7 +399,7 @@ const Wardrobe=(()=>{
       byId('openGarmentCamera').textContent='Retake photo';
       if(replace){
         photo=source;scanDraft=null;retryCase=null;byId('retryPaidScan').hidden=true;byId('retryStoredScan').hidden=true;
-        resetCrop();byId('garmentCrop').hidden=false;
+        resetCrop();byId('garmentCrop').hidden=byId('garmentCategory').value==='bottoms'||byId('localTop').checked;
         const filename=(source.name||'').toLowerCase();
         if(/hoodie|hooded|sweatshirt/.test(filename))byId('garmentKind').value='sweatshirt';
         else if(/tank|sleeveless|singlet/.test(filename))byId('garmentKind').value='tank';
@@ -480,8 +492,9 @@ const Wardrobe=(()=>{
   }
   let statusRefresh=0;
   async function restoreScanStatus(){
+    if(byId('garmentCategory').value!=='tops'||byId('localTop').checked)return;
     const version=editorVersion,request=++statusRefresh;
-    const current=()=>version===editorVersion&&request===statusRefresh&&dialog.open&&!busy;
+    const current=()=>version===editorVersion&&request===statusRefresh&&dialog.open&&!busy&&byId('garmentCategory').value==='tops'&&!byId('localTop').checked;
     const state=await (await checked(await scanRequest('status'))).json();
     if(!current())return;
     showRetryState(state);
@@ -594,6 +607,31 @@ const Wardrobe=(()=>{
     byId('rejectScan').textContent='Discard';
     byId('scanReview').hidden=false;
   }
+  async function tryLocalGarment(source,name,category){
+    const lower=category==='bottoms';
+    message('Fitting garment locally…');
+    if(!lower&&(source.type!=='image/png'||source.size>7*1024*1024))
+      throw Error('Choose a transparent PNG under 7 MB for local shirt fitting.');
+    const compiled=await (lower?GarmentCompiler.fitTrousers(source):GarmentCompiler.fitFabric(source,'tee'));
+    const {items,outfit}=await GarmentEngine.read('male');
+    const complementaryId=lower?outfit.topId:outfit.bottomId;
+    const item=items.find(item=>item.id===complementaryId&&GarmentEngine.wearable(item,'male'));
+    const companion=item&&(GarmentEngine.layer?await GarmentEngine.layer(item):item.compiled);
+    const trousers=outfit.trousers||'denim';
+    const comparison=await GarmentCompiler.compose(lower?companion:compiled,trousers,lower?compiled:companion);
+    dialog.close();
+    if(mobile.matches)openSheet('');
+    if(!await showLook(S.look,{previewBlob:comparison,name,trousers})){
+      dialog.showModal();
+      throw Error('The garment preview was interrupted.');
+    }
+    scanCandidate={source,name,compiled:{...compiled,compositionChecked:true},localCategory:category,trousers,comparison,companionId:item?.id||null};
+    byId('scanReviewStatus').textContent=lower?'Inspect the waist, legs and hems before saving.':'Inspect the collar, shoulders and sleeves before saving.';
+    byId('acceptScan').textContent='Add to wardrobe';
+    byId('rejectScan').textContent='Discard';
+    byId('scanReview').hidden=false;
+  }
+
   async function finishScan(save){
     if(busy||!scanCandidate)return;
     const candidate=scanCandidate;
@@ -602,16 +640,27 @@ const Wardrobe=(()=>{
     try{
       if(save){
         byId('scanReviewStatus').textContent='Saving your garment…';
-        if(!candidate.reviewStored){
-          const body=new FormData();
-          body.set('layer',candidate.compiled.blob,'layer.png');
-          body.set('comparison',candidate.comparison,'comparison.png');
-          body.set('report',JSON.stringify({decision:'passed',name:candidate.name,trousers:candidate.trousers,registration:candidate.compiled.registration,kind:candidate.compiled.kind}));
-          await checked(await scanRequest('review',candidate.id,body));
-          candidate.reviewStored=true;
+        if(candidate.localCategory){
+          if(!candidate.savedId)candidate.savedId=await GarmentEngine.save({...candidate,category:candidate.localCategory});
+          const lower=candidate.localCategory==='bottoms';
+          group=candidate.localCategory;
+          await equip({[categories[candidate.localCategory][1]]:candidate.savedId},{
+            topId:lower?candidate.companionId:candidate.savedId,
+            bottomId:lower?candidate.savedId:candidate.companionId,
+            trousers:candidate.trousers,blob:candidate.comparison
+          });
+        }else{
+          if(!candidate.reviewStored){
+            const body=new FormData();
+            body.set('layer',candidate.compiled.blob,'layer.png');
+            body.set('comparison',candidate.comparison,'comparison.png');
+            body.set('report',JSON.stringify({decision:'passed',name:candidate.name,trousers:candidate.trousers,registration:candidate.compiled.registration,kind:candidate.compiled.kind}));
+            await checked(await scanRequest('review',candidate.id,body));
+            candidate.reviewStored=true;
+          }
+          if(!candidate.savedId)candidate.savedId=await GarmentEngine.adoptReview(candidate.id,candidate.name);
+          await equip({topId:candidate.savedId,trousers:candidate.trousers},{trousers:candidate.trousers,blob:candidate.comparison});
         }
-        if(!candidate.savedId)candidate.savedId=await GarmentEngine.adoptReview(candidate.id,candidate.name);
-        await equip({topId:candidate.savedId,trousers:candidate.trousers},{trousers:candidate.trousers,blob:candidate.comparison});
         scanCandidate=null;byId('scanReview').hidden=true;
       }else{
         scanCandidate=null;byId('scanReview').hidden=true;setBusy(false);
@@ -639,6 +688,10 @@ const Wardrobe=(()=>{
     setBusy(true);
     try{
       let compiled;
+      if(photo&&characterId==='male'&&(category==='bottoms'||byId('localTop').checked)){
+        await tryLocalGarment(photo,name,category);
+        return;
+      }
       if(photo&&category==='tops'&&characterId==='male'){
         const cropped=await cropPhoto(photo);
         const kind=byId('garmentKind').value;
@@ -743,7 +796,7 @@ const Wardrobe=(()=>{
     preview=byId('garmentPreview');
     setCharacter(id,label);
     if(GarmentCompiler.preview())host.querySelector('.wardrobeNote').textContent='Test garments use registered samples. Photos stay in this browser.';
-    for(const [category,[label]] of Object.entries(categories).filter(([key])=>key==='tops')){
+    for(const [category,[label]] of Object.entries(categories).filter(([key])=>key==='tops'||key==='bottoms')){
       const button=document.createElement('button');
       button.type='button';
       button.className='opt';
@@ -766,13 +819,13 @@ const Wardrobe=(()=>{
       button.onclick=async()=>{
         if(characterId!=='male')return;
         try{
-          await equip({trousers:key});
+          await equip({trousers:key,bottomId:null});
         }catch(error){status(error.message);toast(error.message)}
       };
       byId('wardrobeTrousers').append(button);
     }
     for(const [key,label] of Object.entries(GarmentCompiler.tops))byId('garmentKind').add(new Option(label,key));
-    byId('garmentCategory').onchange=showKind;
+    byId('garmentCategory').onchange=byId('garmentKind').onchange=byId('localTop').onchange=showKind;
     byId('showLooks').onclick=showLooks;
     byId('showWardrobe').onclick=()=>setMode(true);
     byId('wardrobeLogin').hidden=document.documentElement.dataset.trial!=='signin';
@@ -837,5 +890,5 @@ const Wardrobe=(()=>{
     window.addEventListener('pagehide',()=>{stopCamera();if(!busy)setBusy(false)});
   }
 
-  return {restore:outfit=>equip({topId:outfit.topId,trousers:outfit.trousers||'denim'}),trace,composite,afterScan:callback=>{afterScan=callback;queued=null},busy:()=>rendering||busy||Boolean(scanCandidate),init,setCharacter,showLooks,showWardrobe:()=>setMode(true),isOpen:()=>!host.hidden};
+  return {restore:(outfit,options)=>equip({topId:outfit.topId,bottomId:outfit.bottomId||null,trousers:outfit.trousers||'denim'},null,{commitHistory:false,...options}),trace,composite,afterScan:callback=>{afterScan=callback;queued=null},busy:()=>rendering||busy||Boolean(scanCandidate),init,setCharacter,showLooks,showWardrobe:()=>setMode(true),isOpen:()=>!host.hidden};
 })();

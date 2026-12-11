@@ -10,11 +10,17 @@ export async function personalWardrobe(request,env,identity){
   const ready="COALESCE(json_extract(metadata,'$.storageState'),'ready')='ready'";
   const key=(id,part)=>'wardrobe/'+owner+'/'+id+'/'+part;
   const imageParts=["source","processed","layer"];
+  const trouserPresets=["denim","night","street"];
+  const outfitSlots={topId:{column:"top",kinds:["shirt","tank","sweatshirt"]},bottomId:{column:"bottom",kinds:["trousers"]}};
   const fitPart="fits/female-regular-v1/mesh-v1.png";
   const storedKey=(id,metadata,part)=>key(id,metadata.storageGeneration?"uploads/"+metadata.storageGeneration+"/"+part:part);
   if(request.method==="GET"&&!id){
-    const [items,outfit,studio]=await Promise.all([sql("SELECT id,name,kind,created,metadata FROM wardrobe_items WHERE owner=? AND "+ready+" ORDER BY created DESC",owner).all(),sql("SELECT top AS topId,trousers FROM wardrobe_outfits WHERE owner=?",owner).first(),sql("SELECT selection,library FROM wardrobe_studio WHERE owner=?",owner).first()]);
-    return reply(200,{selection:JSON.parse(studio?.selection||"null"),library:JSON.parse(studio?.library||"[]"),account:owner,items:items.results.map(row=>({...row,metadata:JSON.parse(row.metadata)})),outfit:outfit||{topId:null,trousers:null}});
+    const [items,{results:[outfit]},{results:[studio]}]=await env.DB.batch([
+      sql("SELECT id,name,kind,created,metadata FROM wardrobe_items WHERE owner=? AND "+ready+" ORDER BY created DESC",owner),
+      sql("SELECT top AS topId,bottom AS bottomId,trousers FROM wardrobe_outfits WHERE owner=?",owner),
+      sql("SELECT selection,library FROM wardrobe_studio WHERE owner=?",owner)
+    ]);
+    return reply(200,{selection:JSON.parse(studio?.selection||"null"),library:JSON.parse(studio?.library||"[]"),account:owner,items:items.results.map(row=>({...row,metadata:JSON.parse(row.metadata)})),outfit:outfit||{topId:null,bottomId:null,trousers:null}});
   }
   if(id&&!part&&request.method==="PATCH"){
     const input=await request.json().catch(()=>null);
@@ -42,7 +48,8 @@ export async function personalWardrobe(request,env,identity){
       const reference=metadata.reviewAssets?.[part];
       const ownPrefix="quality/"+encodeURIComponent(identity)+"/";
       if(reference&&(!reference.startsWith(ownPrefix)||!/^[a-f0-9]{64}\/(original|result|layer\/[a-f0-9]{64})$/.test(reference.slice(ownPrefix.length))))return reply(404,{error:"Image missing"});
-      const obj=await env.BUCKET.get(reference||storedKey(id,metadata,part));
+      const storagePart=part==="processed"&&metadata.processedIsSource===true?"source":part;
+      const obj=await env.BUCKET.get(reference||storedKey(id,metadata,storagePart));
       if(!obj)return reply(404,{error:"Image missing"});
       return new Response(obj.body,{headers:{"Content-Type":obj.httpMetadata?.contentType||"image/png","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
     }
@@ -55,7 +62,10 @@ export async function personalWardrobe(request,env,identity){
       if(!deleting)return reply(409,{error:"Item changed. Refresh the wardrobe and retry."});
       const {deletionToken}=JSON.parse(deleting.metadata);
       const deletingItem="owner=? AND id=? AND json_extract(metadata,'$.deletionToken')=?";
-      await sql("UPDATE wardrobe_outfits SET top=NULL WHERE owner=? AND top=? AND EXISTS(SELECT 1 FROM wardrobe_items WHERE "+deletingItem+")",owner,id,owner,id,deletionToken).run();
+      await sql(`UPDATE wardrobe_outfits SET top=CASE WHEN top=? THEN NULL ELSE top END,
+        bottom=CASE WHEN bottom=? THEN NULL ELSE bottom END
+        WHERE owner=? AND (top=? OR bottom=?) AND EXISTS(SELECT 1 FROM wardrobe_items WHERE `+deletingItem+")",
+      id,id,owner,id,id,owner,id,deletionToken).run();
       try{
         await env.BUCKET.delete([...imageParts,fitPart].map(part=>storedKey(id,metadata,part)));
       }catch{
@@ -66,7 +76,8 @@ export async function personalWardrobe(request,env,identity){
     }
   }
   if(request.method==="PATCH"&&!id){
-    const input=await request.json();
+    const input=await request.json().catch(()=>null);
+    if(!input||typeof input!=="object"||Array.isArray(input))return reply(400,{error:"Invalid wardrobe update"});
     if(Object.hasOwn(input,"appendLook")){
       const look=input.appendLook;
       if(!look||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(look.savedLookId)||!["male","female"].includes(look.characterId)||
@@ -84,21 +95,43 @@ export async function personalWardrobe(request,env,identity){
       if(!updated&&!library.some(saved=>saved?.savedLookId===look.savedLookId))return reply(400,{error:"Library is full"});
       return reply(200,{library});
     }
-    if(Object.hasOwn(input,"selection")||Object.hasOwn(input,"library")){
-      const selection=input.selection, library=input.library;
-      if(selection&&(!["catalog","wardrobe"].includes(selection.source)||!["male","female"].includes(selection.characterId)||!Number.isInteger(selection.look)||selection.look<0||selection.look>7))return reply(400,{error:"Invalid selection"});
-      if(library&&(!Array.isArray(library)||library.length>20||JSON.stringify(library).length>350000))return reply(400,{error:"Library is full"});
-      await sql("INSERT INTO wardrobe_studio VALUES (?,?,?) ON CONFLICT(owner) DO UPDATE SET selection=COALESCE(excluded.selection,selection),library=COALESCE(excluded.library,library)",owner,selection?JSON.stringify(selection):null,library?JSON.stringify(library):null).run();
-      return reply(200,{saved:true});
+    const selection=input.selection,library=input.library;
+    if(selection!=null&&(!["catalog","wardrobe"].includes(selection.source)||!["male","female"].includes(selection.characterId)||!Number.isInteger(selection.look)||selection.look<0||selection.look>7||
+      (Object.hasOwn(selection,"build")&&!["Slim","Regular","Athletic","Broad"].includes(selection.build))||
+      (Object.hasOwn(selection,"height")&&(!Number.isInteger(selection.height)||selection.height<150||selection.height>200))))return reply(400,{error:"Invalid selection"});
+    if(library!=null&&(!Array.isArray(library)||library.length>20||JSON.stringify(library).length>350000))return reply(400,{error:"Library is full"});
+    const selectionJson=selection?JSON.stringify(Object.fromEntries(
+      ["source","characterId","look","build","height"].filter(key=>Object.hasOwn(selection,key)).map(key=>[key,selection[key]])
+    )):null;
+    const patchSlots=Object.entries(outfitSlots).filter(([slot])=>Object.hasOwn(input,slot));
+    const hasTrousers=Object.hasOwn(input,"trousers");
+    if(hasTrousers&&!trouserPresets.includes(input.trousers))return reply(400,{error:"Invalid trousers"});
+    const validItems=[],validArgs=[];
+    for(const [slot,{kinds}] of patchSlots){
+      const value=input[slot];
+      if(value===null)continue;
+      if(typeof value!=="string"||!/^[a-f0-9-]{36}$/.test(value))return reply(400,{error:"Invalid garment"});
+      validItems.push("EXISTS(SELECT 1 FROM wardrobe_items WHERE owner=? AND id=? AND kind IN ("+kinds.map(()=>"?").join(",")+") AND "+ready+")");
+      validArgs.push(owner,value,...kinds);
     }
-    if(Object.hasOwn(input,"topId")){
-      if(Object.hasOwn(input,"trousers")&&!["denim","night","street"].includes(input.trousers))return reply(400,{error:"Invalid trousers"});
-      if(input.topId!==null&&typeof input.topId!=="string")return reply(400,{error:"Invalid top"});
-      const updated=await sql("INSERT INTO wardrobe_outfits(owner,top,trousers) SELECT ?,?,? WHERE ? IS NULL OR EXISTS(SELECT 1 FROM wardrobe_items WHERE owner=? AND id=? AND "+ready+") ON CONFLICT(owner) DO UPDATE SET top=excluded.top,trousers=COALESCE(excluded.trousers,trousers) RETURNING owner",owner,input.topId,input.trousers||null,input.topId,owner,input.topId).first();
-      if(!updated)return reply(404,{error:"Item unavailable"});
-    }else if(["denim","night","street"].includes(input.trousers)){
-      await sql("INSERT INTO wardrobe_outfits(owner,trousers) VALUES (?,?) ON CONFLICT(owner) DO UPDATE SET trousers=excluded.trousers",owner,input.trousers).run();
-    }else return reply(400,{error:"Invalid outfit"});
+    const guard=validItems.join(" AND ")||"1";
+    const columns=patchSlots.map(([,slot])=>slot.column), values=patchSlots.map(([slot])=>input[slot]);
+    if(hasTrousers){columns.push("trousers");values.push(input.trousers)}
+    const outfitStatement=columns.length?sql(`INSERT INTO wardrobe_outfits(owner,${columns.join(",")})
+      SELECT ?,${columns.map(()=>"?").join(",")} WHERE ${guard}
+      ON CONFLICT(owner) DO UPDATE SET ${columns.map(column=>column+"=excluded."+column).join(",")} RETURNING owner`,
+    owner,...values,...validArgs):null;
+    const studioStatement=Object.hasOwn(input,"selection")||Object.hasOwn(input,"library")?sql(`INSERT INTO wardrobe_studio(owner,selection,library)
+      SELECT ?,?,? WHERE ${guard}
+      ON CONFLICT(owner) DO UPDATE SET selection=COALESCE(excluded.selection,selection),library=COALESCE(excluded.library,library)`,
+    owner,selectionJson,library?JSON.stringify(library):null,...validArgs):null;
+    if(outfitStatement&&studioStatement){
+      const [outfitResult]=await env.DB.batch([outfitStatement,studioStatement]);
+      if(!outfitResult.results.length)return reply(404,{error:"Item unavailable"});
+    }else if(outfitStatement){
+      if(!await outfitStatement.first())return reply(404,{error:"Item unavailable"});
+    }else if(studioStatement)await studioStatement.run();
+    else return reply(400,{error:"Invalid outfit"});
     return reply(200,{saved:true});
   }
   if(request.method==="POST"&&!id&&url.searchParams.get("action")==="adopt-review"){
@@ -134,7 +167,7 @@ export async function personalWardrobe(request,env,identity){
     const length=Number(request.headers.get("content-length"));
     if(!length||length>25*1024*1024)return reply(413,{error:"Images exceed the wardrobe limit"});
     const data=await request.formData(), name=data.get("name"),kind=data.get("kind");
-    if(typeof name!=="string"||!name.trim()||name.length>80||!["shirt","tank","sweatshirt"].includes(kind))return reply(400,{error:"Invalid garment"});
+    if(typeof name!=="string"||!name.trim()||name.length>80||!["shirt","tank","sweatshirt","trousers"].includes(kind))return reply(400,{error:"Invalid garment"});
     const metadata=data.get("metadata")||"{}";
     if(typeof metadata!=="string"||metadata.length>8000)return reply(400,{error:"Invalid garment metadata"});
     let suppliedMetadata;
@@ -144,7 +177,11 @@ export async function personalWardrobe(request,env,identity){
     }catch{return reply(400,{error:"Invalid garment metadata"})}
     delete suppliedMetadata.reviewAssets;
     delete suppliedMetadata.deletionToken;
-    for(const p of imageParts){
+    delete suppliedMetadata.processedIsSource;
+    const localCutout=kind==="trousers"||(kind==="shirt"&&suppliedMetadata.registration?.fitMethod==="fabric-v1");
+    const processedIsSource=localCutout&&!data.has("processed");
+    const uploadParts=processedIsSource?["source","layer"]:imageParts;
+    for(const p of uploadParts){
       const file=data.get(p);
       if(!(file instanceof File)||!file.size||!["image/png","image/webp","image/jpeg"].includes(file.type))return reply(400,{error:"Unsupported garment image"});
     }
@@ -171,9 +208,10 @@ export async function personalWardrobe(request,env,identity){
     if(existing)return reply(200,{id:existing.id});
     // Concurrent submissions must never overwrite pieces of another submission.
     const assets={...suppliedMetadata,layerDigest:hex,storageGeneration:crypto.randomUUID(),storageState:"ready"};
-    const objectKeys=imageParts.map(part=>storedKey(newId,assets,part));
+    if(processedIsSource)assets.processedIsSource=true;
+    const objectKeys=uploadParts.map(part=>storedKey(newId,assets,part));
     const discard=()=>env.BUCKET.delete(objectKeys).catch(()=>{});
-    const uploads=await Promise.allSettled(imageParts.map(async(part,index)=>{
+    const uploads=await Promise.allSettled(uploadParts.map(async(part,index)=>{
       const file=data.get(part);
       return env.BUCKET.put(objectKeys[index],file.stream(),{httpMetadata:{contentType:file.type}});
     }));

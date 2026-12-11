@@ -76,16 +76,13 @@ const GarmentEngine=(()=>{
 
   const usableQuality=quality=>quality==='passed'||quality==='fixture'&&GarmentCompiler.preview();
   function wearable(item,id){
-    return item.category==='tops'&&id==='male'&&item.compiled?.characterId===id&&
+    return (item.category==='tops'||item.category==='bottoms'&&item.compiled?.kind==='trousers')&&id==='male'&&item.compiled?.characterId===id&&
       usableQuality(item.compiled.quality)&&(item.account||item.compiled.blob instanceof Blob)&&item.compiled.compositionChecked===true;
   }
   async function save({id,name,category,source,compiled}){
-    if(category!=='tops'||!usableQuality(compiled?.quality)||compiled.characterId!=='male')throw Error('A processed VELL top is required.');
-    const result=await GarmentCompiler.compose(compiled,'denim');
-    const frame=await createImageBitmap(result);
-    const valid=frame.width===1360&&frame.height===2048;
-    frame.close();
-    if(!valid)throw Error('The top could not be composed on the character.');
+    if(!usableQuality(compiled?.quality)||compiled.characterId!=='male'||
+      category!==(compiled.kind==='trousers'?'bottoms':'tops'))throw Error('A fitted VELL garment is required.');
+    await checkComposition(compiled);
     compiled={...compiled,compositionChecked:true};
     const label=name.trim();
     if(!label||!Object.hasOwn(categories,category))return Promise.reject(new Error('Enter a name and category.'));
@@ -228,18 +225,29 @@ const GarmentEngine=(()=>{
     catch(error){if(generation!==sessionGeneration||!manifest)throw error;data=manifest;Wardrobe.trace('Sync failed · '+error.message)}
     GarmentCompiler.mark('wardrobe manifest',started);
     const items=data.items.map(row=>{
+      const category=row.kind==='trousers'?'bottoms':'tops';
       const cut=row.kind==='sweatshirt'?{y:253,left:121,right:235,hand:319}:{y:254,left:122,right:233,hand:319};
-      return {...row,account:data.account,displayCategory:row.metadata.displayCategory||'tops',category:'tops',updatedAt:row.created,compiled:{...row.metadata,kind:row.kind,characterId:'male',rig:'vell-male-athletic-v1',quality:'passed',compositionChecked:true,garmentOnly:row.metadata.registration?.fitMethod==='fabric-v1',upperPlate:row.metadata.registration?.fitMethod!=='fabric-v1',cut}};
+      return {...row,account:data.account,displayCategory:row.metadata.displayCategory||category,category,updatedAt:row.created,compiled:{...row.metadata,kind:row.kind,characterId:'male',rig:'vell-male-athletic-v1',quality:'passed',compositionChecked:true,garmentOnly:row.metadata.registration?.fitMethod==='fabric-v1',upperPlate:row.metadata.registration?.fitMethod!=='fabric-v1',cut}};
     });
     return {items,selection:data.selection,library:data.library,account:data.account,outfit:{...emptyOutfit(characterId),...(characterId==='male'?data.outfit:{})}};
   }
+  async function checkComposition(compiled){
+    if(compiled.compositionChecked)return;
+    const bottom=compiled.kind==='trousers';
+    const result=await GarmentCompiler.compose(bottom?null:compiled,'denim',bottom?compiled:undefined);
+    const frame=await createImageBitmap(result);
+    const valid=frame.width===1360&&frame.height===2048;
+    frame.close();
+    if(!valid)throw Error('Composition check failed.');
+  }
   async function cloudSave({name,source,compiled}){
-    if(compiled?.quality!=='passed'||compiled.characterId!=='male')throw Error('A processed top is required');
-    const frame=await createImageBitmap(await GarmentCompiler.compose(compiled,'denim'));
-    const valid=frame.width===1360&&frame.height===2048;frame.close();
-    if(!valid)throw Error('Composition check failed');
+    if(compiled?.quality!=='passed'||compiled.characterId!=='male')throw Error('A fitted VELL garment is required.');
+    await checkComposition(compiled);
     const form=new FormData();
-    for(const [key,value] of Object.entries({name,metadata:JSON.stringify({anchors:compiled.anchors,occlusion:compiled.occlusion,registration:compiled.registration}),kind:compiled.kind,source,processed:compiled.processed,layer:compiled.blob}))form.set(key,value);
+    const metadata={anchors:compiled.anchors,occlusion:compiled.occlusion,registration:compiled.registration,
+      engineVersion:compiled.registration?.fitMethod||'upper-plate-v2',rigId:compiled.rig};
+    for(const [key,value] of Object.entries({name,metadata:JSON.stringify(metadata),kind:compiled.kind,source,layer:compiled.blob}))form.set(key,value);
+    if(compiled.kind!=='trousers'&&compiled.processed!==source)form.set('processed',compiled.processed);
     const result=await (await api('',{method:'POST',body:form})).json();
     fetchedAt=-Infinity;
     return result.id;
@@ -260,8 +268,8 @@ const GarmentEngine=(()=>{
     await api('',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(patch)});
     if(manifest){
       if(patch.selection)manifest.selection=patch.selection;
-      else if(patch.library)manifest.library=patch.library;
-      else Object.assign(manifest.outfit,patch);
+      if(patch.library)manifest.library=patch.library;
+      for(const slot of ['topId','bottomId','trousers'])if(Object.hasOwn(patch,slot))manifest.outfit[slot]=patch[slot];
     }
   }
   function fitSlot(item,rigId,engineVersion){
@@ -282,7 +290,7 @@ const GarmentEngine=(()=>{
         if(!current)throw Error('Save unconfirmed. Reconnect and try again.');
         if(current.account!==item.account)throw Error('Reload your wardrobe.');
         const saved=current.items.find(row=>row.id===item.id);
-        if(saved?.name!==name||(saved.metadata.displayCategory||'tops')!==displayCategory)
+        if(saved?.name!==name||(saved.metadata.displayCategory||item.category)!==displayCategory)
           throw Error('Changes not saved. Select Save details to retry.');
       }
       fetchedAt=-Infinity;
@@ -302,10 +310,11 @@ const GarmentEngine=(()=>{
     setTop:(_character,id)=>changeOutfit({topId:id}),setTrousers:(_character,trousers)=>changeOutfit({trousers}),
     localItems:async()=>(await read('male')).items.filter(item=>item.compiled?.quality==='passed'),
     importItem:async item=>{await cloudSave(item);await remove(item.id)}};
-  async function setTop(characterId,id){
+  async function setItem(characterId,slot,id){
     await transact('readwrite',(_garments,outfits)=>{
-      const req=outfits.get(characterId);req.onsuccess=()=>outfits.put({...req.result||emptyOutfit(characterId),topId:id});
+      const req=outfits.get(characterId);req.onsuccess=()=>outfits.put({...req.result||emptyOutfit(characterId),[slot]:id});
     });
   }
-  return {editDetails,wearable,categories,read,save,remove,toggle,setTop,setTrousers};
+  return {editDetails,wearable,categories,read,save,remove,toggle,
+    setTop:(character,id)=>setItem(character,'topId',id),setBottom:(character,id)=>setItem(character,'bottomId',id),setTrousers};
 })();
