@@ -14,7 +14,7 @@ for(const [mode,navigator] of Object.entries({
   const urls=[];
   class Image {decode(){urls.push(this.src);return Promise.resolve()}}
   const catalog=runInNewContext(male+"\n"+source+"\nCharacters",{Image,navigator});
-  catalog.warm(catalog.male);
+  catalog.warm?.(catalog.male);
   await catalog.decode(catalog.male,0);
   const initial=urls.length;
   const sizes=await Promise.all(urls.map(url=>stat(resolve(root,url.replace(/^\//,"")))));
@@ -22,6 +22,6 @@ for(const [mode,navigator] of Object.entries({
   assert.equal(urls.length,initial);
   await catalog.decode(catalog.male,1);
   assert.ok(urls.includes(catalog.url(catalog.male,1,1000)));
-  if(process.argv.includes("--check"))assert.equal(initial,mode==="standard"?8:1);
+  if(process.argv.includes("--check"))assert.equal(initial,1);
   console.log(JSON.stringify({mode,initialFullImages:initial,initialFullImageBytes:sizes.reduce((n,x)=>n+x.size,0),repeatAdditionalRequests:0}));
 }
