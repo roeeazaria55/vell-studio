@@ -35,3 +35,24 @@ python engine/benchmark/run_fitting.py OUTPUT --contours COLLARS.json top=TEE.pn
 ```
 
 The black input is Commons photo page ID `16285486`, prepared by the pinned GrabCut workflow. Use `[[124,27],[143,40],[160,46],[179,40],[198,26]]` divided by 349 in both coordinates as the manually annotated front rim for that exact 350 × 350 cutout. The JSON object maps its filename to these normalized points. The straight jeans input is photo page ID `121621529`. For the second jeans run, remove the background from the alpha channel with the pixel-space polygon `[(247,263),(252,274),(260,296),(270,321),(282,350),(283,357),(263,359),(235,295)]`. Keep the unmodified mask for comparison. These annotations are research controls supplied to the fitting stage and never product defaults. Original file attribution and checksums are in the [benchmark manifest](../engine/benchmark/garment-photos.json).
+
+## Pretrained model and architecture comparison
+
+Architecture A is the local compiler and current compositor. Its accepted visual control rates are useful for calibration. The direct 42-photo baseline produced no renders. The local reference rig's face lock persisted in the new fitting runs, but a correct rig placement still requires independent mask quality and visual review.
+
+Architecture B was evaluated with Apache-2.0 SlimSAM checkpoints from a pinned Xenova revision, using fixed category-specific points and boxes. The CLI verifies both weight hashes. It predicts a mask and applies the alpha to original RGB. The weights total 13.8 MB. ONNX Runtime 1.23.2 on two CPU threads had a measured peak process RSS of 3.57 GiB. The experiment did not run in the browser or the Sites Worker.
+
+| Gate | Original 42 | Independent 14 |
+| --- | ---: | ---: |
+| Mask candidate retained by automatic tests | 18/42 | 5/14 |
+| Predominantly the intended garment in review | 11/42 | 0/14 |
+| Complete visible fabric, free of major foreign areas and missing edges | 4/42 | 0/14 |
+| Existing fit and compositor returned a PNG | 2/42 | 1/14 |
+| Human visual acceptance | 0/42 | 0/14 |
+| Median preparation time, including writing accepted masks | 1.17 s | 1.27 s |
+
+The selection review required the mask to favor the intended garment over its wearer, a different item, or labels alone. The intact-mask count is stricter. It includes four photographs of complete trousers, with two photos showing the same cargo pair. None reached composition through the unchanged fitter. The three rendered cases exhibited material visual failures, including an unintended worn shirt, plastic and tags, or a long sleeve forced onto a short-sleeve rig. This remains a gate-calibration result with a visually inspected benchmark. The holdout stresses unsupported captures and does not estimate results for clean isolated flat lays. The three failed renders nevertheless kept the 28,251-pixel visible face patch within a 1-level RGB tolerance with unchanged alpha. None establishes print or logo fidelity at acceptance quality.
+
+SlimSAM is promptable foreground selection. It has no garment taxonomy, neckline geometry or pose model. Human parsing and pose estimation can disambiguate a garment on a person but need a separate policy for flat-lay photos, and still cannot reconstruct hidden fabric. Landmark regression could replace manual rim annotation if an appropriate licensed garment dataset and an independent fit set are available. Geometry-preserving warps can limit logo deformation, but contact and occlusion have to be validated after composition. [SlimSAM checkpoint](https://huggingface.co/Xenova/slimsam-77-uniform/tree/5850ab45f587c112167512ffef949107115e26a0) · [SlimSAM upstream](https://github.com/czg1225/SlimSAM) · [Other approaches and terms](vto-techniques.md)
+
+Architecture C remains unverified. The VELL owner-only saved-result export is the first authorized source for assessing whether a generated garment layer can be reused across trousers or across a garment/rig pair. An extracted layer must have clean anatomy, preserved print, a defensible opacity mask and coordinates independent of the final frame. Local full-person diffusion was not run on the CPU-only workspace. The bounded two-stage comparison and approval gates are documented in [the paid proof proposal](vell-paid-proof.md). All experiments here used zero paid calls.

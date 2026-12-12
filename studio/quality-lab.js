@@ -162,7 +162,7 @@ async function run(event){
     const settings=fabricSettings();
     const fitStart=performance.now(),next=await (fixed?GarmentCompiler.fitFabric(raw,profile.value,{
       offsetX:lab('fabricX').valueAsNumber,offsetY:lab('fabricY').valueAsNumber,
-      shoulderWidth:lab('fabricWidth').valueAsNumber
+      shoulderWidth:lab('fabricWidth').valueAsNumber,crewNeckContour:local?.crewNeckContour
     }):GarmentCompiler.processStored(raw,selected.kind,profile.value));
     const fitMs=elapsed(fitStart);
     const guide=await overlay(next);
@@ -203,7 +203,7 @@ async function run(event){
       faceReferencePatch:{...facePatch,...faceThresholds},renders};
     report.timingsMs.total=elapsed(started);
     reviewed={source,raw,next,after,id,local,guide,comparisons,profile:profile.value,trousers:trousers.value,fixed,settings,report};
-    lab('qualityReview').hidden=Boolean(local)||!source||!after||(fixed&&!id);
+    lab('qualityReview').hidden=Boolean(local)||!source||!after||next.quality==='experimental'||(fixed&&!id);
     lab('visualApprovalText').textContent=fixed?'I inspected the full-size fit with all three trousers':'I inspected this garment on the selected trousers';
     const unchanged=Object.values(renders).filter(passedFrameCheck).length;
     lab('measurementStatus').textContent=unchanged+' of '+choices.length+' renders passed dimensions and the original face patch check. Inspect collar, shoulders, hands and waist visually.';
@@ -329,7 +329,20 @@ lab('reviewLocal').onclick=()=>{
     lab('localEvidenceStatus').textContent='Choose PNG, JPEG or WebP images of up to 12 MB each.';
     return;
   }
-  localEvidence={source,raw,origin:lab('evidenceOrigin').value};
+  const annotation=lab('localCollar').value.trim();
+  let crewNeckContour;
+  if(annotation){
+    try{crewNeckContour=JSON.parse(annotation)}catch{
+      lab('localEvidenceStatus').textContent='Enter the five collar points as a JSON array.';
+      return;
+    }
+    if(!Array.isArray(crewNeckContour)){
+      lab('localEvidenceStatus').textContent='Enter the five collar points as a JSON array.';
+      return;
+    }
+    profile.value='tee';fabricMode.checked=true;fabricMode.onchange();
+  }
+  localEvidence={source,raw,origin:lab('evidenceOrigin').value,crewNeckContour};
   lab('returnStored').hidden=localOnly;
   lab('localEvidenceStatus').textContent='Local evidence selected. Run again to compare different profiles.';
   lab('exportStored').disabled=true;
