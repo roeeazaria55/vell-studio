@@ -29,7 +29,18 @@ function panel(label,blob){
   link.append(image);figure.append(link,caption);plates.append(figure);
   return url;
 }
+const captureHints={
+  'background-variation':'Retake on a plain contrasting surface in diffuse light, or use a prepared transparent cutout.',
+  'missing-alpha':'Select the transparent garment cutout as the result and keep the unmodified photo as the source.',
+  'mask-size':'Show one complete garment with a margin around every edge.',
+  'incomplete-outline':'Include both cuffs and the full hem. Check that the mask preserves the full print.',
+  'collar-landmarks':'Keep the neckline visible and the shoulders spread evenly. A filled-in collar may need a different fit.',
+  'stretch-limit':'Photograph from directly above with the garment straight. This silhouette may exceed the current rig limits.',
+  'coverage':'Inspect the mask around the collar and torso before retrying. The current fit cannot cover that area safely.',
+  'face-occlusion':'Keep the neckline and shoulders clear in the cutout. The current placement reaches protected anatomy.'
+};
 function clearEvidence(){
+  lab('captureHint').hidden=true;lab('captureHint').textContent='';
   comparison.hidden=true;
   comparisonBefore.removeAttribute('src');comparisonAfter.removeAttribute('src');
   retained.splice(0).forEach(url=>URL.revokeObjectURL(url));plates.replaceChildren();
@@ -201,7 +212,15 @@ async function run(event){
     const failed=Object.values(renders).filter(render=>render.error).length;
     lab('labStatus').textContent=failed?failed+' render(s) failed. See the report for details.':
       'Preview ready. Open a panel to inspect its full resolution.';
-  }catch(error){lab('labStatus').textContent=error.message;lab('qualityReview').hidden=Boolean(localEvidence)||!lab('caseSelect').value}
+  }catch(error){
+    lab('labStatus').textContent=error.message;
+    const hint=Object.hasOwn(captureHints,error.fitCode)?captureHints[error.fitCode]:null;
+    if(hint){
+      lab('captureHint').textContent=hint;
+      lab('captureHint').hidden=false;
+    }
+    lab('qualityReview').hidden=Boolean(localEvidence)||!lab('caseSelect').value;
+  }
   finally{button.disabled=false;inputs.forEach(input=>input.disabled=false);lab('stageCase').disabled=!upload;lab('reviewLocal').disabled=!lab('localResult').files.length;lab('exportStored').disabled=Boolean(localEvidence)||localOnly;updateApproval()}
 }
 document.querySelector('main > form').addEventListener('submit',run);

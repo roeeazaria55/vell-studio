@@ -73,3 +73,9 @@ python engine/benchmark/prepare_hybrid.py OUTPUT_DIRECTORY --photo personal-phot
 ```
 
 Open the resulting `cutout.png` in the private Quality Lab using the local evidence flow. Inspect it over a plain background before fitting, checking that the collar, cuffs, hems and full print are present. The offline experiment keeps the original photo and cutout separate.
+
+### Capture guidance from the measurements
+
+Start with one garment laid flat, front up, under diffuse light. Leave space around the full item and use a plain surface that contrasts with the garment. Show both cuffs and both trouser legs. Keep the camera parallel to the surface. A front photo with a visible collar opening gives the fit stage more evidence than a photo showing only the printed chest.
+
+Use failure-specific guidance. A border rejection asks for more margin. Competing components call for removing props and other garments. Waist or leg failures ask for a visible waistband and two unfolded hems. A clean mask rejected by collar or stance checks indicates a registration limitation for that capture. Repeating a crop or rerunning the same image will not recover occluded fabric. Capture guidance remains a hypothesis until prospective tests with paired before/after photos measure an improvement.
