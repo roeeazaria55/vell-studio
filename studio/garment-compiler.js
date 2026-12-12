@@ -235,7 +235,7 @@ const GarmentCompiler=(()=>{
 
   // The neckline and shoulder fall are measured separately from the printed torso.
   // This path accepts transparent fabric, with anatomy supplied by the local rig.
-  async function fitFabric(processed,profileId,{offsetX=0,offsetY=0,shoulderWidth=100}={}){
+  async function fitFabric(processed,profileId,{offsetX=0,offsetY=0,shoulderWidth=100,crewNeckContour}={}){
     const profile=profiles[profileId];
     if(!profile||profile.sleeve!=='short')throw Error('Garment-only fitting is calibrated for short sleeves.');
     if(!Number.isInteger(offsetX)||Math.abs(offsetX)>32||!Number.isInteger(offsetY)||Math.abs(offsetY)>32||
@@ -251,8 +251,50 @@ const GarmentCompiler=(()=>{
     const depth=bottom-top+1,span=right-left+1;
     const shoulderRow=top+Math.round(depth*.23),shoulder=rows[shoulderRow];
     const center=Math.round((shoulder.left+shoulder.right)/2);
-    const neckline=Array.from({length:Math.round(depth*.19)},(_,i)=>top+i)
+    let neckline=Array.from({length:Math.round(depth*.19)},(_,i)=>top+i)
       .find(y=>map[y*w+center]===3&&map[(y+1)*w+center]===3&&map[(y+2)*w+center]===3);
+    let photoCollar;
+    if(crewNeckContour!==undefined){
+      // Experimental flat-lay only. Five user-supplied points mark the front inner
+      // rim, from left attachment through the centre to the right attachment.
+      if(profileId!=='tee'||!Array.isArray(crewNeckContour)||crewNeckContour.length!==5||
+        !crewNeckContour.every(point=>Array.isArray(point)&&point.length===2&&
+          point.every(value=>Number.isFinite(value)&&value>=0&&value<=1)))
+        rejectFit('collar-landmarks','Mark five normalized points along the inner rim of a crew neck.');
+      photoCollar=crewNeckContour.map(([u,v])=>[Math.round(u*(w-1)),Math.round(v*(h-1))]);
+      const [first,,middle,,last]=photoCollar;
+      if(photoCollar.some(([x,y],i)=>x<=left||x>=right||y<top||y>=top+depth*.19||
+        i>0&&x-photoCollar[i-1][0]<span*.035)||
+        center<=first[0]||center>=last[0]||Math.abs(middle[0]-center)>span*.06||
+        last[0]-first[0]<span*.14||last[0]-first[0]>span*.4||
+        middle[1]-Math.max(first[1],last[1])<depth*.03)
+        rejectFit('collar-landmarks','The annotated rim does not match a closed crew-neck opening.');
+      const contrast=(x,y)=>{
+        let signed=0,count=0;
+        for(let dx=-2;dx<=2;dx++){
+          const before=((y-2)*w+x+dx)*4,after=((y+2)*w+x+dx)*4;
+          if(pixels.data[before+3]<160||pixels.data[after+3]<160)continue;
+          signed+=(pixels.data[after]*.2126+pixels.data[after+1]*.7152+pixels.data[after+2]*.0722)-
+            (pixels.data[before]*.2126+pixels.data[before+1]*.7152+pixels.data[before+2]*.0722);
+          count++;
+        }
+        return count?Math.abs(signed)/count:0;
+      };
+      const reach=Math.max(2,Math.round(depth*.008));
+      photoCollar=photoCollar.map(([x,y],index)=>{
+        if(index===0||index===4)return [x,y];
+        let best=y,score=contrast(x,y);
+        for(let dy=-reach;dy<=reach;dy++){
+          const next=contrast(x,y+dy)-Math.abs(dy)*.65;
+          if(next>score){score=next;best=y+dy;}
+        }
+        return [x,best];
+      });
+      neckline=photoCollar[2][1];
+      if(photoCollar[1][1]<photoCollar[0][1]||photoCollar[3][1]<photoCollar[4][1]||
+        neckline<Math.max(photoCollar[1][1],photoCollar[3][1]))
+        rejectFit('collar-landmarks','The annotated rim must descend toward the center.');
+    }
     if(depth<90||shoulder.count<span*.60||neckline===undefined||
       neckline<top+depth*.035||Math.abs(center-(left+right)/2)>span*.12)
       rejectFit('collar-landmarks','Quality check failed: collar opening and shoulders could not be located.');
@@ -268,9 +310,24 @@ const GarmentCompiler=(()=>{
         pixels.data[i*4+3]=0;
     }
     ctx.putImageData(pixels,0,0);
+    if(photoCollar){
+      // Remove the photographed back panel and label above the visible front rim.
+      // Draw a geometric contour rather than recoloring the source fabric.
+      const [left,[x1,y1],[x2,y2],[x3,y3],right]=photoCollar;
+      const innerControl=([x,y],rimX,rimY)=>[2*rimX-(x+x2)/2,Math.min(y2,2*rimY-(y+y2)/2)];
+      ctx.save();
+      ctx.globalCompositeOperation='destination-out';
+      ctx.beginPath();
+      ctx.moveTo(left[0],top-1);ctx.lineTo(...left);
+      ctx.quadraticCurveTo(...innerControl(left,x1,y1),x2,y2);
+      ctx.quadraticCurveTo(...innerControl(right,x3,y3),...right);
+      ctx.lineTo(right[0],top-1);ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
 
     const cut=cuts.denim;
-    const targetNeck=372+offsetY,targetShoulder=494+offsetY,targetHem=Math.round(cut.y*height/542)+8;
+    const targetNeck=(photoCollar?380:372)+offsetY,targetShoulder=494+offsetY,targetHem=Math.round(cut.y*height/542)+8;
     const targetCenter=680+offsetX,torsoScale=(targetHem-targetShoulder)/(bottom+1-shoulderRow);
     const shoulderScale=(targetShoulder-targetNeck)/(shoulderRow-neckline);
     const sx=595/span*shoulderWidth/100;
@@ -293,10 +350,11 @@ const GarmentCompiler=(()=>{
     }
     let blob;
     try{blob=await png(output)}finally{output.width=0}
-    return {processed,blob,cut,kind:profile.kind,characterId:'male',rig,quality:'passed',garmentOnly:true,upperPlate:false,
+    return {processed,blob,cut,kind:profile.kind,characterId:'male',rig,quality:photoCollar?'experimental':'passed',garmentOnly:true,upperPlate:false,
       anchors:{neck:[targetCenter,targetNeck],leftShoulder:[Math.round(x+shoulder.left*sx),targetShoulder],
         rightShoulder:[Math.round(x+shoulder.right*sx),targetShoulder],waist:[targetCenter,targetHem]},
-      registration:{profile:profile.name,fitMethod:'fabric-v1',sourceBounds:[left,top,right,bottom],neckline,
+      registration:{profile:profile.name,fitMethod:photoCollar?'experimental-crew-neck-v1':'fabric-v1',sourceBounds:[left,top,right,bottom],neckline,
+        ...(photoCollar?{photoCollar}:{}),
         shoulderRow,offsetX,offsetY,shoulderWidth,scale:[sx,shoulderScale,torsoScale]}};
   }
 
@@ -327,7 +385,7 @@ const GarmentCompiler=(()=>{
     return largest;
   }
 
-  async function fitTrousers(photo){
+  async function fitTrousers(photo,{stance=false}={}){
     if(!['image/png','image/jpeg','image/webp'].includes(photo.type)||photo.size>7*1024*1024)
       throw Error('Choose a PNG, JPEG or WebP under 7 MB.');
     const source=await image(photo);
@@ -339,13 +397,13 @@ const GarmentCompiler=(()=>{
     const pixels=ctx.getImageData(0,0,w,h);
     const {map,rows,top,bottom,left,right,background}=isolate(pixels,w,h);
     const depth=bottom-top+1,span=right-left+1;
-    if(depth<200||depth/span<1.55||depth/span>3.7||
+    if(depth<200||!stance&&(depth/span<1.55||depth/span>3.7)||
       top<1||bottom>=h-1||left<1||right>=w-1)
       rejectFit('trousers-outline','Show the complete waistband and two full-length legs against a plain contrasting backdrop.');
     const waistRow=rows[top+Math.round(depth*.045)];
     const center=(waistRow.left+waistRow.right)/2;
     const waistWidth=waistRow.right-waistRow.left+1;
-    if(waistRow.count<waistWidth*.92||waistWidth<span*.58)
+    if(waistRow.count<waistWidth*.92||(stance?depth/waistWidth<1.85||depth/waistWidth>3.7:waistWidth<span*.58))
       rejectFit('waist-landmarks','The waistband must face the camera and remain fully visible.');
 
     function legPair(y){
@@ -358,15 +416,18 @@ const GarmentCompiler=(()=>{
       }
       return legs.length===2&&legs[0].x<center&&legs[1].x>center&&legs[1].left-legs[0].right>=span*.022?legs:null;
     }
-    const knee=top+Math.round(depth*.57),ankle=top+Math.round(depth*.91);
-    const knees=legPair(knee),ankles=legPair(ankle);
-    if(!knees||!ankles||Math.min(...ankles.map(a=>a.width))/Math.max(...ankles.map(a=>a.width))<.66)
-      rejectFit('leg-landmarks','Separate both trouser legs and keep both hems at similar heights.');
+    const ankle=top+Math.round(depth*.91);
     const splitStart=top+Math.round(depth*.085);
-    const split=Array.from({length:knee-splitStart},(_,i)=>splitStart+i)
+    const splitEnd=top+Math.round(depth*(stance?.51:.57));
+    const split=Array.from({length:splitEnd-splitStart},(_,i)=>splitStart+i)
       .find(y=>legPair(y)&&legPair(y+3)&&legPair(y+6));
     if(split===undefined||split>top+depth*.50)
       rejectFit('crotch-landmarks','The crotch and leg separation could not be registered.');
+
+    const knee=stance?split+Math.round((ankle-split)*.52):top+Math.round(depth*.57);
+    const knees=legPair(knee),ankles=legPair(ankle);
+    if(!knees||!ankles||Math.min(...ankles.map(a=>a.width))/Math.max(...ankles.map(a=>a.width))<.66)
+      rejectFit('leg-landmarks','Separate both trouser legs and keep both hems at similar heights.');
 
     const gap=largestInteriorGap(map,w,left,top,right,bottom);
     if(gap>Math.max(10,span*depth*.00035))rejectFit('interior-mask-holes','The trouser mask contains holes. Try a clearer photo.');
@@ -377,11 +438,35 @@ const GarmentCompiler=(()=>{
     const yAnchors=[top,split,knee,bottom+1];
     const belt=target.y-4,hem=509;
     const fork=Math.min(307,Math.max(276,belt+(hem-belt)*(split-top)/depth));
-    const fittedY=[belt,fork,396,hem].map(y=>Math.round(y*height/542));
-    const scales=fittedY.slice(1).map((y,i)=>(y-fittedY[i])/(yAnchors[i+1]-yAnchors[i]));
+    const fitY=y=>Math.round(y*height/542);
+    let fittedY=[belt,fork,396,hem].map(fitY);
     const shoeCenters=[148,207].map(x=>x*width/360);
-    const legOffset=ankles.map((a,i)=>shoeCenters[i]-(targetCenter+(a.x-center)*sx));
-    if(Math.max(...legOffset.map(Math.abs))>62||scales.some(sy=>sx/sy<.55||sx/sy>1.8))
+    const maxLegWidth=Math.max(...[...knees,...ankles].map(leg=>leg.width));
+    const legScale=stance?Math.min(sx,(shoeCenters[1]-shoeCenters[0]-20)/maxLegWidth):sx;
+    const horizontal=stance?[(sx+legScale)/2,legScale,legScale]:[sx,sx,sx];
+    const measure=positions=>positions.slice(1).map((y,i)=>(y-positions[i])/(yAnchors[i+1]-yAnchors[i]));
+    const withinStretch=scales=>scales.every((sy,i)=>horizontal[i]/sy>=.55&&horizontal[i]/sy<=1.8);
+    if(stance){
+      // Keep crotch and knees inside anatomical bands, then select the fit
+      // closest to the existing rig anchors that satisfies all stretch limits.
+      let best=Infinity;
+      for(let hip=276;hip<=322;hip++){
+        for(let kneeY=384;kneeY<=408;kneeY++){
+          const candidate=[belt,hip,kneeY,hem].map(fitY);
+          const distance=(hip-fork)**2+(kneeY-396)**2;
+          if(distance>=best||!withinStretch(measure(candidate)))continue;
+          fittedY=candidate;best=distance;
+        }
+      }
+    }
+    const scales=measure(fittedY);
+    const offset=pair=>pair.map((leg,i)=>shoeCenters[i]-(targetCenter+(leg.x-center)*legScale));
+    const legOffset=offset(ankles),kneeOffset=offset(knees);
+    const shear=Math.max(...kneeOffset.map((value,i)=>Math.max(
+      Math.abs(value)/(fittedY[2]-fittedY[1]),Math.abs(legOffset[i]-value)/(fittedY[3]-fittedY[2])
+    )));
+    if((stance?(background!=='source alpha'||shear>.85||legScale/sx<.58):Math.max(...legOffset.map(Math.abs))>62)||
+      !withinStretch(scales))
       rejectFit('stance-stretch','This silhouette would need too much stretching or falls outside the shoe positions.');
 
     for(let i=0;i<map.length;i++){
@@ -393,7 +478,15 @@ const GarmentCompiler=(()=>{
     ctx.putImageData(pixels,0,0);
     const output=surface(),out=output.getContext('2d');
     const x=targetCenter-center*sx;
-    out.drawImage(raster,0,top,w,split-top,x,fittedY[0],w*sx,fittedY[1]-fittedY[0]);
+    if(stance){
+      for(let row=top;row<split;row++){
+        const t=(row-top)/(split-top),blend=t*t*(3-2*t);
+        const hipScale=sx+(legScale-sx)*blend;
+        const y=Math.round(fittedY[0]+(row-top)*scales[0]);
+        const next=Math.round(fittedY[0]+(row+1-top)*scales[0]);
+        if(next>y)out.drawImage(raster,0,row,w,1,targetCenter-center*hipScale,y,w*hipScale,next-y);
+      }
+    }else out.drawImage(raster,0,top,w,split-top,x,fittedY[0],w*sx,fittedY[1]-fittedY[0]);
     // Each lower leg moves gradually toward its own shoe. Preserve the original
     // widths and keep the upper join fixed so the crotch and pockets stay intact.
     const half=Math.round(center);
@@ -403,19 +496,30 @@ const GarmentCompiler=(()=>{
         const y=Math.round(fittedY[segment]+(row-start)*sy);
         const next=Math.round(fittedY[segment]+(row+1-start)*sy);
         if(next===y)continue;
-        const t=Math.min(1,(row-split)/(ankle-split)),shift=t*t*(3-2*t);
-        out.drawImage(raster,0,row,half,1,x+legOffset[0]*shift,y,half*sx,next-y);
-        out.drawImage(raster,half,row,w-half,1,x+half*sx+legOffset[1]*shift,y,(w-half)*sx,next-y);
+        if(stance){
+          const t=Math.min(1,(row-start)/(Math.min(ankle,end)-start));
+          const blend=t*t*(3-2*t);
+          for(let side=0;side<2;side++){
+            const begin=side?half:0,span=side?w-half:half;
+            const shift=segment===1?kneeOffset[side]*blend:kneeOffset[side]+(legOffset[side]-kneeOffset[side])*t;
+            const destination=targetCenter+(begin-center)*legScale+shift;
+            out.drawImage(raster,begin,row,span,1,destination,y,span*legScale,next-y);
+          }
+        }else{
+          const t=Math.min(1,(row-split)/(ankle-split)),shift=t*t*(3-2*t);
+          out.drawImage(raster,0,row,half,1,x+legOffset[0]*shift,y,half*sx,next-y);
+          out.drawImage(raster,half,row,w-half,1,x+half*sx+legOffset[1]*shift,y,(w-half)*sx,next-y);
+        }
       }
     }
     raster.width=0;
     let blob;
     try{blob=await png(output)}finally{output.width=0}
     const sourceLeg=(pair,y)=>pair.map(a=>[a.x,y]);
-    return {blob,processed:photo,cut:target,kind:'trousers',characterId:'male',rig,quality:'passed',
+    return {blob,processed:photo,cut:target,kind:'trousers',characterId:'male',rig,quality:stance?'benchmark-only':'passed',
       anchors:{waist:[center,top],knees:sourceLeg(knees,knee),ankles:sourceLeg(ankles,ankle)},
       occlusion:{hips:true,legs:true,shoes:'denim'},
-      registration:{fitMethod:'trousers-v1',background,sourceBounds:[left,top,right,bottom],split,largestInteriorGap:gap,scales:[sx,...scales],legOffset}};
+      registration:{fitMethod:stance?'trousers-stance-lab-v1':'trousers-v1',background,sourceBounds:[left,top,right,bottom],split,largestInteriorGap:gap,scales:[sx,...scales],legOffset,...(stance?{legScale,kneeOffset,shear,fittedY}:{})}};
   }
 
   async function stageExperiment(source,profile){

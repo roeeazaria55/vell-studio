@@ -55,7 +55,7 @@ with sync_playwright() as p:
     }catch(error){return {accepted:false,stage,code:error.fitCode||null,rejection:error.message,fitMs:performance.now()-start}}
   }""",{**row,'run':run})
   if result.get('data'):
-   name=f"{run}-{row['id']}.png"
+   name=f"render-{run}-{row['id']}.png"
    (dest/name).write_bytes(base64.b64decode(result.pop('data')))
    result['render']=name
   report.append({**row,**(prepared or {}),**result})
