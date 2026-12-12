@@ -24,3 +24,25 @@ The green trial reserved $0.50 and completed on 2026-12-03 at 12:16 UTC. This ch
 - The bottom slot uses D1 migration `0011_personal_bottom_slot.sql`. Apply it before deploying the updated Worker to any Sites environment backed by D1. Preview on the Cloud fixture server stores items in the current browser.
 - Desktop Chromium verified gallery to local fit to keep, both garments restored after reload, access denied from a second test account, and zero provider requests. The harness used real catalog-derived cutouts with SQLite and temporary object storage. Test ordinary standalone trouser photos, other cuts, physical phones and authenticated R2/D1 before acceptance.
 - The Quality Lab can align a legacy and local render and export full-resolution registration, rendering and face measurements. Complete the nine-composition matrix with the three actual R2 sources.
+
+## Compositor measurements
+
+Seven paired runs in local Chromium with Pixel 7 viewport and touch emulation used the existing catalog-derived short sleeve and trouser cutouts. Each pair used fresh browser contexts and alternated the order of the old and new builds. Durations exclude image fitting, cloud operations and the Studio wipe. Sequential and concurrent output PNGs had identical SHA-256 hashes.
+
+| Operation | Previous median and range | Updated median and range |
+| --- | ---: | ---: |
+| Cold catalog composition | 168.0 ms (153.6–388.8) | 162.4 ms (147.5–238.9) |
+| Cold personal trousers with shoe plate | 172.4 ms (160.2–275.8) | 162.1 ms (144.9–185.1) |
+| Change catalog trousers, uncached result | 80.8 ms (77.0–107.2) | 82.4 ms (78.4–127.0) |
+| Warm catalog composition with a fresh encode | 43.0 ms (39.3–46.6) | 45.0 ms (41.0–54.0) |
+| Reuse an encoded composition | 0.1 ms (0.1–0.4) | 0.2 ms (0.1–0.2) |
+
+Cold personal trousers ran first in a second set of seven fresh-context pairs. The cached anatomy bitmap is 1360 × 1210, with an RGBA storage footprint of about 6.58 MB, down from 11.14 MB. Cold drawing, including mask construction, went from a median of 76.0 ms to 60.6 ms. End-to-end timings overlap between builds. In a separate local Studio workflow with SQLite and temporary object storage, discarding a preview restored the saved outfit from cache. PNG encodes for unused trousers dropped from two to zero.
+
+## Physical Android evidence
+
+1. Record the deployed revision, Android and Chrome versions, device model, network, and test account. In Chrome DevTools over USB, open the Network panel with Preserve log enabled. For the cold-cache run, use a new Chrome tab with HTTP cache disabled and a test account with its own saved outfit. Keep that account’s wardrobe data intact.
+2. Open `/preview`. Record the time until the saved outfit appears and the number of garment-image transfers. Switch to a catalog look, return to the personal look, and switch between supported trousers. Record time until display, composition and display-decode timings from Studio diagnostics, and any transfers or visible animation stalls.
+3. Capture and upload a personal top and separate trousers using the supported profiles. Start the save timer when tapping **Add to wardrobe** after the preview is visible. Record elapsed time to the successful wardrobe response and separately to the stable displayed outfit. Count image transfers and rule out duplicate writes with the Network panel. Use different garments for three new-upload measurements on a good connection and record the median and range. The cloud write target is about two seconds.
+4. On the owner Quality Lab, reprocess an existing stored case. Inspect all trousers at full size, export the JSON QA report, and save the baseline and fitted image panels. Record the case, profile, rig, item, revision and review result alongside the timings. Keep face and anatomy measurements with the visual review of collar, shoulders, hands, waist, seams and hems.
+5. Test refresh, editing, taking the garment off, switching accounts, and losing connectivity during a save using test items. Record the recovered state and any retry. Record provider request counts for the run and keep each emulated and physical-device result labeled separately.

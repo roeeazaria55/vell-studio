@@ -146,7 +146,6 @@ async function showLook(index,proposal,onCatalogReady){
   try {
     const started=performance.now();
     let composition;
-    let warm;
     const source=onCatalogReady?'catalog':proposal?'wardrobe':S.activeSource||'catalog';
     const selection={source,characterId:model.id,look:index};
     OutfitController.requestedOutfit=selection;
@@ -181,7 +180,6 @@ async function showLook(index,proposal,onCatalogReady){
           if(sameLayers)GarmentCompiler.remember(cacheKey(bottom),verified.blob);
         }
         composition={key,id:item?.id,blob:await GarmentCompiler.composite(cacheKey(bottom),load,bottom,loadBottom)};
-        if(item&&!bottomItem&&!proposal)warm=()=>GarmentCompiler.warm(cacheKey,load,bottom);
       }
     }
     if(!composition)await Characters.decode(model,index);
@@ -215,7 +213,7 @@ async function showLook(index,proposal,onCatalogReady){
     onCatalogReady?.(selection);
     await wipeInProgress;
     const shown=token===lookToken&&incoming===$('figs').lastElementChild;
-    if(shown){OutfitController.displayedOutfit=selection;renderLookUI();warm?.();}
+    if(shown){OutfitController.displayedOutfit=selection;renderLookUI();}
     return shown;
   } catch(error){
     if(token===lookToken){

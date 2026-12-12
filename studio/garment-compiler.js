@@ -496,86 +496,82 @@ const GarmentCompiler=(()=>{
     if(composites.size>cacheLimit)forget(composites,composites.keys().next().value);
     return pending;
   }
-  function warm(key,load,current){
-    if((navigator.deviceMemory||4)<4||navigator.connection?.saveData||!window.requestIdleCallback)return;
-    requestIdleCallback(async()=>{
-      if(document.hidden||Wardrobe.busy())return;
-      const layer=await load().catch(()=>null);
-      if(!layer)return;
-      for(const bottom of Object.keys(bottoms)){
-        if(bottom!==current&&!Wardrobe.busy())await composite(key(bottom),()=>layer,bottom).catch(()=>{});
-      }
-    });
-  }
-
   async function compose(layer,bottom,personal){
     const target=layer?.cut||cuts.denim,lower=personal?.cut||cuts[bottom];
     if(!lower||layer&&layer.rig!==rig||personal&&(personal.rig!==rig||personal.kind!=='trousers'))
       throw Error('This garment frame is incompatible');
     const decodeStart=performance.now();
-    const [pants,body,top]=await Promise.all([
-      personal?image(personal.blob):base(bottom),base('base'),layer?image(layer.blob):base('denim')
-    ]);
-    mark('decode',decodeStart);
-    const drawStart=performance.now();
-    const canvas=surface(),ctx=canvas.getContext('2d');
-    ctx.scale(width/360,height/542);
-    const sy=(542-target.y)/(542-lower.y),sx=(target.right-target.left)/(lower.right-lower.left);
-    if(personal){
-      const shoes=await base('denim');
+    const personalImage=personal?image(personal.blob):null, layerImage=layer?image(layer.blob):null;
+    let canvas;
+    try{
+      const [pants,body,top,shoes]=await Promise.all([
+        personalImage||base(bottom),base('base'),layerImage||base('denim'),personal?base('denim'):null
+      ]);
+      mark('decode',decodeStart);
+      const drawStart=performance.now();
+      canvas=surface();
+      const ctx=canvas.getContext('2d');
+      ctx.scale(width/360,height/542);
+      const sy=(542-target.y)/(542-lower.y),sx=(target.right-target.left)/(lower.right-lower.left);
+      if(personal){
+        ctx.save();
+        ctx.clip(new Path2D('M120 502H173V542H120Z M185 502H238V542H185Z'));
+        ctx.drawImage(shoes,0,0,360,542);
+        ctx.restore();
+        ctx.save();
+        ctx.translate(target.left-sx*lower.left,target.y-sy*lower.y);
+        ctx.scale(sx,sy);
+        ctx.drawImage(pants,0,0,360,542);
+        ctx.restore();
+      }else{
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(target.left,target.y-2);ctx.lineTo(target.right,target.y-2);
+        ctx.lineTo(target.right+4,target.hand);ctx.lineTo(360,target.hand);
+        ctx.lineTo(360,542);ctx.lineTo(0,542);ctx.lineTo(0,target.hand);
+        ctx.lineTo(target.left-4,target.hand);ctx.closePath();ctx.clip();
+        ctx.translate(target.left-sx*lower.left,target.y-sy*lower.y);
+        ctx.scale(sx,sy);
+        ctx.drawImage(pants,0,0,360,542);
+        ctx.restore();
+      }
       ctx.save();
-      ctx.clip(new Path2D('M120 502H173V542H120Z M185 502H238V542H185Z'));
-      ctx.drawImage(shoes,0,0,360,542);
+      ctx.globalCompositeOperation='source-atop';
+      const shadow=ctx.createLinearGradient(0,target.y-2,0,target.y+9);
+      shadow.addColorStop(0,'rgba(20,12,8,.22)');
+      shadow.addColorStop(.45,'rgba(20,12,8,.09)');
+      shadow.addColorStop(1,'rgba(20,12,8,0)');
+      // The upper plate supplies the hands. Keep the contact shadow within the trousers.
+      ctx.fillStyle=shadow;
+      ctx.fillRect(target.left,target.y-2,target.right-target.left,11);
       ctx.restore();
-      ctx.save();
-      ctx.translate(target.left-sx*lower.left,target.y-sy*lower.y);
-      ctx.scale(sx,sy);
-      try{ctx.drawImage(pants,0,0,360,542)}finally{pants.close?.();ctx.restore()}
-    }else{
-      ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(target.left,target.y-2);ctx.lineTo(target.right,target.y-2);
-      ctx.lineTo(target.right+4,target.hand);ctx.lineTo(360,target.hand);
-      ctx.lineTo(360,542);ctx.lineTo(0,542);ctx.lineTo(0,target.hand);
-      ctx.lineTo(target.left-4,target.hand);ctx.closePath();ctx.clip();
-      ctx.translate(target.left-sx*lower.left,target.y-sy*lower.y);
-      ctx.scale(sx,sy);
-      ctx.drawImage(pants,0,0,360,542);
-      ctx.restore();
-    }
-    ctx.save();
-    ctx.globalCompositeOperation='source-atop';
-    const shadow=ctx.createLinearGradient(0,target.y-2,0,target.y+9);
-    shadow.addColorStop(0,'rgba(20,12,8,.22)');
-    shadow.addColorStop(.45,'rgba(20,12,8,.09)');
-    shadow.addColorStop(1,'rgba(20,12,8,0)');
-    // The upper plate supplies the hands. Keep the contact shadow within the trousers.
-    ctx.fillStyle=shadow;
-    ctx.fillRect(target.left,target.y-2,target.right-target.left,11);
-    ctx.restore();
 
-    ctx.save();
-    ctx.clip(upperPath(target));
-    if(layer?.garmentOnly)FixedGarmentRig.draw(ctx,body,'anatomy');
-    else if(!layer?.upperPlate){
-      ctx.drawImage(layer?body:top,0,0,360,542);
+      ctx.save();
+      ctx.clip(upperPath(target));
+      if(layer?.garmentOnly)FixedGarmentRig.draw(ctx,body,'anatomy');
+      else if(!layer?.upperPlate){
+        ctx.drawImage(layer?body:top,0,0,360,542);
+      }
+      ctx.restore();
+      if(layer)ctx.drawImage(top,0,0,360,542);
+      if(layer?.garmentOnly)FixedGarmentRig.draw(ctx,body,'hands');
+      // Always take the original face and hair from the same plate.
+      ctx.save();
+      ctx.beginPath();ctx.rect(0,0,360,82);ctx.clip();
+      ctx.clearRect(0,0,360,82);ctx.drawImage(body,0,0,360,542);
+      ctx.restore();
+      mark('compose',drawStart);
+      const encodeStart=performance.now();
+      const blob=await png(canvas);
+      mark('PNG encode',encodeStart);
+      return blob;
+    }finally{
+      // Closing the temporary layers also covers a different input failing to decode.
+      personalImage?.then(bitmap=>bitmap.close?.(),()=>{});
+      layerImage?.then(bitmap=>bitmap.close?.(),()=>{});
+      if(canvas)canvas.width=0;
     }
-    ctx.restore();
-    if(layer)ctx.drawImage(top,0,0,360,542);
-    if(layer?.garmentOnly)FixedGarmentRig.draw(ctx,body,'hands');
-    // Always take the original face and hair from the same plate.
-    ctx.save();
-    ctx.beginPath();ctx.rect(0,0,360,82);ctx.clip();
-    ctx.clearRect(0,0,360,82);ctx.drawImage(body,0,0,360,542);
-    ctx.restore();
-    if(layer)top.close?.();
-    mark('compose',drawStart);
-    const encodeStart=performance.now();
-    const blob=await png(canvas);
-    mark('PNG encode',encodeStart);
-    canvas.width=0;
-    return blob;
   }
 
-  return {remember,stageExperiment,profiles,fitFabric,fitTrousers,maskPath:upperPath,mark,metrics,composite,warm,tops,bottoms,preview,compile,compose,storedImage,processStored};
+  return {remember,stageExperiment,profiles,fitFabric,fitTrousers,maskPath:upperPath,mark,metrics,composite,tops,bottoms,preview,compile,compose,storedImage,processStored};
 })();
