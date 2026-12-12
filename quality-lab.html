@@ -7,13 +7,14 @@
 <script defer src="/studio/garment-only.js"></script>
 <script defer src="/studio/garment-compiler.js"></script>
 <script defer src="/studio/garment-engine.js"></script>
+<script defer src="/studio/quality-bundle.js"></script>
 <script defer src="/studio/quality-lab.js"></script>
 <script defer src="/studio/quality-plan.js"></script>
 <main>
   <a href="/preview">Back to VELL</a>
   <h1>Garment Quality Lab</h1>
   <p>Review stored garments at full resolution. Fitting runs in this browser.</p>
-  <details open><summary>Experiment cases</summary>
+  <details id="storedExperiments" open><summary>Experiment cases</summary>
     <p id="trialBudget"></p>
     <button id="activateTrial" type="button" disabled>Approve and activate trial</button>
     <p id="experimentStatus" role="status"></p>
@@ -22,8 +23,22 @@
     <div id="cropControls" hidden></div>
     <button id="stageCase" type="button" disabled>Crop and stage source</button>
     <label>Stored case <select id="caseSelect"><option value="">France jersey benchmark</option></select></label>
+    <button id="exportStored" type="button" disabled>Download selected case bundle</button>
+    <p id="exportStatus" role="status"></p>
     <label id="paidApproval" hidden><input id="approveCase" type="checkbox"> Approve one paid edit at the displayed ceiling</label>
     <button id="dispatchCase" type="button" disabled>Run paid edit</button>
+  </details>
+  <details id="localEvidence"><summary>Review images from this device</summary>
+    <label>Source (optional) <input id="localSource" type="file" accept="image/png,image/jpeg,image/webp"></label>
+    <label>Stored output or transparent cutout <input id="localResult" type="file" accept="image/png,image/jpeg,image/webp"></label>
+    <label>Image origin <select id="evidenceOrigin">
+      <option value="personal">Personal photo</option>
+      <option value="product">Product photo</option>
+      <option value="catalog">VELL catalog control</option>
+    </select></label>
+    <button id="reviewLocal" type="button" disabled>Use local images</button>
+    <button id="returnStored" type="button" hidden>Return to stored cases</button>
+    <p id="localEvidenceStatus" role="status">Images selected here stay in this browser.</p>
   </details>
   <form>
     <label>Profile <select id="profile"></select></label>
@@ -44,9 +59,9 @@
       <label>Show fitted render <input id="comparisonWipe" type="range" min="0" max="100" value="50"></label>
       <label>Zoom <select id="comparisonZoom"><option value="fit">Fit</option><option value="native">100%</option></select></label>
       <label>Inspect <select id="comparisonRegion">
-        <option value="full">Full figure</option><option value="collar">Collar</option><option value="leftShoulder">Left shoulder</option>
+        <option value="full">Full figure</option><option value="face">Face</option><option value="collar">Collar</option><option value="leftShoulder">Left shoulder</option>
         <option value="rightShoulder">Right shoulder</option><option value="waist">Waist</option>
-        <option value="leftHand">Left hand</option><option value="rightHand">Right hand</option>
+        <option value="leftHand">Left hand</option><option value="rightHand">Right hand</option><option value="hems">Hems</option>
       </select></label>
     </div>
     <p id="comparisonLabels"></p>
@@ -69,6 +84,8 @@
   <details open><summary>Registration and render measurements</summary>
     <p id="measurementStatus"></p>
     <button type="button" id="downloadReport" disabled>Download QA report</button>
+    <button type="button" id="exportReview" disabled>Download rendered evidence bundle</button>
+    <p id="reviewExportStatus" role="status"></p>
     <pre id="diagnostics"></pre>
   </details>
   <details><summary>Five-garment experiment plan</summary>

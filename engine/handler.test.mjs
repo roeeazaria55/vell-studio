@@ -538,3 +538,33 @@ test("Studio queues body and outfit changes in order with the body active at sel
   await controller.persist({source:"catalog",characterId:"female",look:3});
   assert.equal(calls.length,2);
 });
+
+test("stored quality evidence requires owner and case ownership before reading the bucket",async()=>{
+  const {createHandler}=await import("./handler.mjs");
+  const sites=createHandler({sites:true}),id="a".repeat(64),unknown="b".repeat(64);
+  const reads=[];
+  const env={
+    VELL_TRIAL_OWNER_EMAIL:"owner@example.test",
+    DB:{prepare:sql=>{
+      assert.match(sql,/quality_experiment WHERE owner=\? AND id=\?/);
+      return {bind:(owner,caseId)=>({first:async()=>owner==="owner"&&caseId===id?{id,mime:"image/jpeg"}:null})};
+    }},
+    BUCKET:{get:async key=>{
+      reads.push(key);
+      return key.endsWith("/result")?{body:new Uint8Array([137,80,78,71])}:null;
+    }}
+  };
+  const request=(caseId,action,identity,email)=>new Request(
+    "https://engine.example/api/garments/experiment?"+new URLSearchParams({id:caseId,action}),
+    {headers:identity?{"oai-authenticated-user-id":identity,"oai-authenticated-user-email":email}:{}});
+  assert.equal((await sites(request(id,"result"),env)).status,403);
+  assert.equal((await sites(request(id,"result","other","other@example.test"),env)).status,403);
+  assert.equal((await sites(request(unknown,"result","owner","owner@example.test"),env)).status,404);
+  assert.deepEqual(reads,[]);
+  const result=await sites(request(id,"result","owner","owner@example.test"),env);
+  assert.equal(result.status,200);
+  assert.equal(result.headers.get("cache-control"),"private, no-store");
+  assert.deepEqual([...new Uint8Array(await result.arrayBuffer())],[137,80,78,71]);
+  assert.equal((await sites(request(id,"original","owner","owner@example.test"),env)).status,404);
+  assert.deepEqual(reads,["quality/owner/"+id+"/result","quality/owner/"+id+"/original"]);
+});

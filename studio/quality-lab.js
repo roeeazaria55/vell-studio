@@ -2,7 +2,8 @@
 const lab=id=>document.getElementById(id);
 const profile=lab('profile'),trousers=lab('trousers'),plates=lab('plates');
 const retained=[];
-let reviewed,upload,uploadUrl,pricing={enabled:false},remaining=0,caseRows=[];
+const localOnly=document.documentElement.dataset.lab==='local';
+let reviewed,localEvidence,upload,uploadUrl,pricing={enabled:false},remaining=0,caseRows=[];
 const fullFrame={width:1360,height:2048};
 const facePatch={x:590,y:100,width:180,height:170};
 const faceThresholds={minAlpha:240,rgbTolerance:1};
@@ -33,7 +34,8 @@ function clearEvidence(){
   comparisonBefore.removeAttribute('src');comparisonAfter.removeAttribute('src');
   retained.splice(0).forEach(url=>URL.revokeObjectURL(url));plates.replaceChildren();
   lab('diagnostics').textContent='';lab('measurementStatus').textContent='';
-  lab('downloadReport').disabled=true;
+  lab('downloadReport').disabled=true;lab('exportReview').disabled=true;
+  lab('reviewExportStatus').textContent='';
 }
 function showRegion(){
   const region=comparisonRegion.value,viewport=lab('comparisonScroll');
@@ -51,7 +53,7 @@ comparisonWipe.oninput=()=>{
   comparisonStage.style.setProperty('--wipe',comparisonWipe.value+'%');
 };
 function showComparison(before,after,baseline,anchors){
-  comparisonAnchors={...anchors,leftHand:[410,1085],rightHand:[950,1085],collar:anchors.neck};
+  comparisonAnchors={...anchors,face:[680,185],hems:[680,1880],leftHand:[410,1085],rightHand:[950,1085],collar:anchors.neck};
   comparisonBefore.src=before;
   comparisonAfter.src=after;
   const bottom=GarmentCompiler.bottoms[trousers.value];
@@ -113,7 +115,7 @@ async function inspectRender(blob,reference){
     faceReference:{comparedVisible,changedVisible,changedAlpha,maxVisibleDelta}};
 }
 function passedFrameCheck({fullFrame,faceReference:face}){
-  return fullFrame&&face.comparedVisible>0&&!face.changedVisible&&!face.changedAlpha;
+  return fullFrame&&face?.comparedVisible>0&&!face.changedVisible&&!face.changedAlpha;
 }
 async function overlay(layer){
   const canvas=document.createElement('canvas');canvas.width=1360;canvas.height=2048;
@@ -132,7 +134,7 @@ async function run(event){
   event?.preventDefault();
   const button=document.querySelector('main > form button[type=submit]');
   if(button.disabled)return;
-  const inputs=[profile,trousers,...fabricControls,lab('caseSelect'),lab('stageCase'),lab('dispatchCase'),lab('fixedRig')];
+  const inputs=[profile,trousers,...fabricControls,lab('caseSelect'),lab('reviewLocal'),lab('returnStored'),lab('exportStored'),lab('stageCase'),lab('dispatchCase'),lab('fixedRig')];
   inputs.forEach(input=>input.disabled=true);
   button.disabled=true;lab('labStatus').textContent='Loading and registering…';
   const started=performance.now();
@@ -140,20 +142,11 @@ async function run(event){
   try{
     reviewed=null;lab('qualityReview').hidden=true;lab('visualApproval').checked=false;
     const id=lab('caseSelect').value;
-    if(!storedCases.has(id)){
-      storedCases.clear();
-      storedCases.set(id,id?Promise.all([
-        experiment('original',id).then(r=>r.blob()).catch(error=>{
-          if(error.status===404)return null;
-          throw error;
-        }),
-        experiment('result',id).then(r=>r.blob())
-      ]):Promise.all([GarmentCompiler.storedImage('original'),GarmentCompiler.storedImage('result')]));
-    }
-    const [source,raw]=await storedCases.get(id).catch(error=>{storedCases.delete(id);throw error});
+    const local=localEvidence;
+    const [source,raw]=local?[local.source,local.raw]:await readStored(id);
     const loadMs=elapsed(started);
     if(source)panel('Source garment',source);
-    panel('Stored provider output',raw);
+    panel(local?'Local result or cutout':'Stored provider output',raw);
     const fixed=fabricMode.checked,selected=GarmentCompiler.profiles[profile.value];
     const settings=fabricSettings();
     const fitStart=performance.now(),next=await (fixed?GarmentCompiler.fitFabric(raw,profile.value,{
@@ -162,14 +155,19 @@ async function run(event){
     }):GarmentCompiler.processStored(raw,selected.kind,profile.value));
     const fitMs=elapsed(fitStart);
     const guide=await overlay(next);
-    const choices=fixed?Object.keys(GarmentCompiler.bottoms):[trousers.value];
+    const choices=Object.keys(GarmentCompiler.bottoms);
     const comparisons=new Map(),renders={};
     const reference=await originalFace();
     for(const choice of choices){
-      const renderStart=performance.now(),blob=await GarmentCompiler.compose(next,choice);
-      const timings={total:elapsed(renderStart),stages:GarmentCompiler.metrics.slice(-3)};
-      comparisons.set(choice,blob);
-      renders[choice]={...await inspectRender(blob,reference),timings};
+      const renderStart=performance.now();
+      try{
+        const blob=await GarmentCompiler.compose(next,choice);
+        const timings={total:elapsed(renderStart),stages:GarmentCompiler.metrics.slice(-3)};
+        comparisons.set(choice,blob);
+        renders[choice]={...await inspectRender(blob,reference),timings};
+      }catch(error){
+        renders[choice]={error:error.message,timings:{total:elapsed(renderStart)}};
+      }
     }
     const after=comparisons.get(trousers.value);
     panel('Processed layer',next.blob);panel('Registration landmarks and occlusion outline',guide);
@@ -187,32 +185,143 @@ async function run(event){
       const url=panel((fixed?'After · local fabric fit · ':'After · profiled registration · ')+GarmentCompiler.bottoms[choice],blob);
       if(choice===trousers.value)afterUrl=url;
     }
-    showComparison(beforeUrl,afterUrl,baseline,next.anchors);
-    const report={caseId:id||null,profile:profile.value,rigId:next.rig,baseline,baselineError,
+    if(afterUrl)showComparison(beforeUrl,afterUrl,baseline,next.anchors);
+    const report={caseId:local?null:id||null,origin:local?.origin||'owner-stored',profile:profile.value,rigId:next.rig,
+      engineVersion:next.registration.fitMethod||'profile-registration-v2',baseline,baselineError,
       timingsMs:{load:loadMs,fit:fitMs,total:0},layer:await inspectLayer(next.blob),registration:next.registration,
       faceReferencePatch:{...facePatch,...faceThresholds},renders};
     report.timingsMs.total=elapsed(started);
-    reviewed={source,next,after,id,profile:profile.value,trousers:trousers.value,fixed,settings,report};
-    lab('qualityReview').hidden=!source||(fixed&&!id);
+    reviewed={source,raw,next,after,id,local,guide,comparisons,profile:profile.value,trousers:trousers.value,fixed,settings,report};
+    lab('qualityReview').hidden=Boolean(local)||!source||!after||(fixed&&!id);
     lab('visualApprovalText').textContent=fixed?'I inspected the full-size fit with all three trousers':'I inspected this garment on the selected trousers';
     const unchanged=Object.values(renders).filter(passedFrameCheck).length;
     lab('measurementStatus').textContent=unchanged+' of '+choices.length+' renders passed dimensions and the original face patch check. Inspect collar, shoulders, hands and waist visually.';
     lab('diagnostics').textContent=JSON.stringify(report,null,2);
-    lab('downloadReport').disabled=false;
-    lab('labStatus').textContent='Preview ready. Open a panel to inspect its full resolution.';
-  }catch(error){lab('labStatus').textContent=error.message;lab('qualityReview').hidden=!lab('caseSelect').value}
-  finally{button.disabled=false;inputs.forEach(input=>input.disabled=false);lab('stageCase').disabled=!upload;updateApproval()}
+    lab('downloadReport').disabled=false;lab('exportReview').disabled=false;
+    const failed=Object.values(renders).filter(render=>render.error).length;
+    lab('labStatus').textContent=failed?failed+' render(s) failed. See the report for details.':
+      'Preview ready. Open a panel to inspect its full resolution.';
+  }catch(error){lab('labStatus').textContent=error.message;lab('qualityReview').hidden=Boolean(localEvidence)||!lab('caseSelect').value}
+  finally{button.disabled=false;inputs.forEach(input=>input.disabled=false);lab('stageCase').disabled=!upload;lab('reviewLocal').disabled=!lab('localResult').files.length;lab('exportStored').disabled=Boolean(localEvidence)||localOnly;updateApproval()}
 }
 document.querySelector('main > form').addEventListener('submit',run);
 lab('downloadReport').onclick=()=>{
   if(!reviewed?.report)return;
   const blob=new Blob([JSON.stringify(reviewed.report,null,2)+'\n'],{type:'application/json'});
-  const link=document.createElement('a');
-  link.href=URL.createObjectURL(blob);
-  link.download='vell-qa-'+(reviewed.id||'france-benchmark')+'.json';
-  link.click();
-  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  download(blob,'vell-qa-'+(reviewed.local?'local':reviewed.id||'france-benchmark')+'.json');
 };
+function download(blob,name){
+  const link=document.createElement('a'),url=URL.createObjectURL(blob);
+  link.href=url;link.download=name;link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+
+async function optionalImage(load){
+  try{return await load()}catch(error){if(error.status===404)return null;throw error}
+}
+async function recovered(part){
+  const response=await fetch('/api/garments/recovery?'+new URLSearchParams({image:part}));
+  if(!response.ok)throw Object.assign(Error('France benchmark '+part+' unavailable ('+response.status+')'),{status:response.status});
+  return response.blob();
+}
+function readStored(id){
+  if(!storedCases.has(id)){
+    storedCases.clear();
+    const load=part=>id?experiment(part,id).then(response=>response.blob()):recovered(part);
+    const request=Promise.all([optionalImage(()=>load('original')),load('result')]).catch(error=>{
+      if(storedCases.get(id)===request)storedCases.delete(id);
+      throw error;
+    });
+    storedCases.set(id,request);
+  }
+  return storedCases.get(id);
+}
+function addImage(entries,role,blob){
+  if(!blob)return;
+  const suffix={'image/png':'png','image/jpeg':'jpg','image/webp':'webp'}[blob.type];
+  if(!suffix)throw Error('Unexpected evidence image format.');
+  entries.push({name:role+'.'+suffix,blob});
+}
+async function alphaMask(blob){
+  const bitmap=await createImageBitmap(blob),canvas=document.createElement('canvas');
+  canvas.width=bitmap.width;canvas.height=bitmap.height;
+  try{
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    ctx.drawImage(bitmap,0,0);
+    const frame=ctx.getImageData(0,0,canvas.width,canvas.height);
+    for(let i=0;i<frame.data.length;i+=4){
+      frame.data[i]=frame.data[i+1]=frame.data[i+2]=frame.data[i+3];
+      frame.data[i+3]=255;
+    }
+    ctx.putImageData(frame,0,0);
+    return await new Promise((resolve,reject)=>canvas.toBlob(result=>result?resolve(result):reject(Error('Could not encode the alpha mask.'))));
+  }finally{bitmap.close();canvas.width=0}
+}
+async function writeEvidence(name,{source,raw,layer,comparison,guide,comparisons,report,metadata}){
+  const entries=[];
+  addImage(entries,'source',source);
+  addImage(entries,'result',raw);
+  addImage(entries,'registered-layer',layer);
+  if(layer)addImage(entries,'alpha-mask',await alphaMask(layer));
+  addImage(entries,'comparison',comparison);
+  addImage(entries,'landmarks',guide);
+  if(comparisons)for(const [preset,blob] of comparisons)addImage(entries,'outfit-'+preset,blob);
+  if(report)entries.push({name:'quality-report.json',blob:new Blob([JSON.stringify(report,null,2)+'\n'],{type:'application/json'})});
+  download(await QualityBundle.prepare(entries,{...metadata,missing:[
+    !source&&'source',!layer&&'registered-layer',!layer&&'alpha-mask',!comparison&&!comparisons&&'comparison'
+  ].filter(Boolean)}),'vell-evidence-'+name+'.zip');
+}
+function storedMetadata(id){
+  const row=caseRows.find(candidate=>candidate.id===id);
+  return {caseId:id||null,origin:'owner-stored',profile:row?.profile||'polo',model:row?.model||null,
+    completedAtMs:row?.completed||null,reservationCents:row?.ceiling_cents??null,actualCostCents:null};
+}
+lab('exportStored').onclick=async()=>{
+  const button=lab('exportStored'),status=lab('exportStatus'),id=lab('caseSelect').value;
+  button.disabled=true;status.textContent='Reading stored evidence…';
+  try{
+    const [[source,raw],layer,comparison]=await Promise.all([
+      readStored(id),id?optionalImage(()=>experiment('layer',id).then(r=>r.blob())):null,
+      id?optionalImage(()=>experiment('comparison',id).then(r=>r.blob())):null
+    ]);
+    await writeEvidence(id||'france-benchmark',{source,raw,layer,comparison,metadata:storedMetadata(id)});
+    status.textContent=source?'Evidence bundle downloaded.':'Evidence bundle downloaded. The original source is unavailable.';
+  }catch(error){status.textContent=error.message}
+  finally{button.disabled=Boolean(localEvidence)}
+};
+lab('exportReview').onclick=async()=>{
+  const current=reviewed;
+  if(!current?.report)return;
+  const status=lab('reviewExportStatus'),button=lab('exportReview');
+  status.textContent='Preparing full-resolution evidence…';button.disabled=true;
+  try{
+    await writeEvidence(current.local?'local':current.id||'france-benchmark',{
+      ...current,layer:current.next.blob,metadata:current.local?{origin:current.local.origin}:storedMetadata(current.id)
+    });
+    if(reviewed===current)status.textContent='Rendered evidence bundle downloaded.';
+  }catch(error){if(reviewed===current)status.textContent=error.message}
+  finally{if(reviewed===current)button.disabled=false}
+};
+lab('localResult').onchange=()=>{lab('reviewLocal').disabled=!lab('localResult').files.length};
+lab('reviewLocal').onclick=()=>{
+  const raw=lab('localResult').files[0],source=lab('localSource').files[0];
+  const files=[raw,source].filter(Boolean);
+  if(!raw||files.some(file=>!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>12*1024*1024)){
+    lab('localEvidenceStatus').textContent='Choose PNG, JPEG or WebP images of up to 12 MB each.';
+    return;
+  }
+  localEvidence={source,raw,origin:lab('evidenceOrigin').value};
+  lab('returnStored').hidden=localOnly;
+  lab('localEvidenceStatus').textContent='Local evidence selected. Run again to compare different profiles.';
+  lab('exportStored').disabled=true;
+  document.querySelector('main > form button[type=submit]').disabled=false;
+  run();
+};
+lab('returnStored').onclick=()=>{
+  localEvidence=null;lab('returnStored').hidden=true;
+  lab('caseSelect').dispatchEvent(new Event('change'));
+};
+
 
 async function experiment(action='',id='',options={}){
   const response=await fetch('/api/garments/experiment?'+new URLSearchParams({action,id}),options);
@@ -240,7 +349,7 @@ async function listCases(){
 }
 function updateApproval(){
   const row=caseRows.find(row=>row.id===lab('caseSelect').value);
-  const allowed=remaining>0&&pricing.enabled&&row&&!row.reserved&&pricing.profiles.includes(row.profile)&&!caseRows.some(other=>other.first_trial&&other.reserved&&other.profile===row.profile);
+  const allowed=!localEvidence&&!localOnly&&remaining>0&&pricing.enabled&&row&&!row.reserved&&pricing.profiles.includes(row.profile)&&!caseRows.some(other=>other.first_trial&&other.reserved&&other.profile===row.profile);
   lab('paidApproval').hidden=!allowed;
   lab('dispatchCase').disabled=!allowed||!lab('approveCase').checked;
   if(row?.failure)lab('experimentStatus').textContent='Case failed · '+row.failure;
@@ -279,6 +388,7 @@ lab('stageCase').onclick=async()=>{
   finally{lab('stageCase').disabled=!upload}
 };
 lab('caseSelect').onchange=()=>{
+  localEvidence=null;lab('returnStored').hidden=true;
   lab('approveCase').checked=false;updateApproval();
   const row=caseRows.find(row=>row.id===lab('caseSelect').value);
   if(row){
@@ -303,6 +413,7 @@ lab('dispatchCase').onclick=async()=>{
 };
 async function saveReview(decision){
   const current=reviewed,id=decision==='passed'?current?.id:lab('caseSelect').value;
+  if(localEvidence||localOnly)throw Error('Local evidence is available for inspection and export.');
   if(decision==='passed'&&(!current||!lab('visualApproval').checked))throw Error('Inspect the render and confirm the visual review first');
   if(decision==='passed'&&(current.profile!==profile.value||current.trousers!==trousers.value||current.fixed!==fabricMode.checked||current.settings!==fabricSettings()))throw Error('Reprocess after changing profile or trousers');
   if(decision==='passed'&&current.profile==='jacket')throw Error('Jacket layering remains experimental and is unavailable in the wardrobe');
@@ -343,7 +454,13 @@ lab('activateTrial').onclick=async()=>{
     await listCases();
   }catch(error){lab('experimentStatus').textContent=error.message;lab('activateTrial').disabled=false}
 };
-listCases().then(()=>{
+if(localOnly){
+  lab('storedExperiments').hidden=true;
+  lab('experimentPlan').closest('details').hidden=true;
+  lab('localEvidence').open=true;
+  lab('labStatus').textContent='Choose an existing provider output or a garment cutout to start.';
+  document.querySelector('main > form button[type=submit]').disabled=true;
+}else listCases().then(()=>{
   const id=new URLSearchParams(location.search).get('case');
   if(caseRows.some(row=>row.id===id)){
     lab('caseSelect').value=id;
