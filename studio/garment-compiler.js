@@ -59,6 +59,10 @@ const GarmentCompiler=(()=>{
     return {blob:await png(canvas),cut:cuts[key],upperPlate:true};
   }
 
+  function rejectFit(code,message){
+    throw Object.assign(Error(message),{fitCode:code});
+  }
+
   function isolate(pixels,w,h){
     const rgba=pixels.data, total=w*h, map=new Uint8Array(total), queue=new Int32Array(total);
     const border=[];
@@ -87,7 +91,7 @@ const GarmentCompiler=(()=>{
       });
       const near=(i,tolerance)=>rgb.every((value,c)=>Math.abs(rgba[i*4+c]-value)<=tolerance);
       if(opaqueBorder.filter(i=>near(i,22)).length<opaqueBorder.length*.9)
-        throw Error('Quality check failed: the opaque background is not uniform enough to remove safely.');
+        rejectFit('background-variation','Quality check failed: the opaque background is not uniform enough to remove safely.');
       for(let i=0;i<total;i++)if(near(i,28)||rgba[i*4+3]<24)map[i]=1;
       for(const seed of border)if(map[seed]===1)walk(seed,1,2);
     }
@@ -99,7 +103,7 @@ const GarmentCompiler=(()=>{
       if(count>largest){largest=count;seed=i}
     }
     if(largest<total*.035||largest>total*.73)
-      throw Error('Quality check failed: no isolated upper-body silhouette of plausible size.');
+      rejectFit('mask-size','Quality check failed: no isolated upper-body silhouette of plausible size.');
     walk(seed,2,3);
     const rows=Array.from({length:h},()=>({left:w,right:-1,count:0}));
     let top=h,bottom=-1,left=w,right=-1;
@@ -243,7 +247,7 @@ const GarmentCompiler=(()=>{
     try{ctx.drawImage(source,0,0,w,h)}finally{source.close?.()}
     const pixels=ctx.getImageData(0,0,w,h);
     const {map,rows,top,bottom,left,right,background}=isolate(pixels,w,h);
-    if(background!=='source alpha')throw Error('Garment-only fitting requires transparent source fabric.');
+    if(background!=='source alpha')rejectFit('missing-alpha','Garment-only fitting requires transparent source fabric.');
     const depth=bottom-top+1,span=right-left+1;
     const shoulderRow=top+Math.round(depth*.23),shoulder=rows[shoulderRow];
     const center=Math.round((shoulder.left+shoulder.right)/2);
@@ -251,10 +255,10 @@ const GarmentCompiler=(()=>{
       .find(y=>map[y*w+center]===3&&map[(y+1)*w+center]===3&&map[(y+2)*w+center]===3);
     if(depth<90||shoulder.count<span*.60||neckline===undefined||
       neckline<top+depth*.035||Math.abs(center-(left+right)/2)>span*.12)
-      throw Error('Quality check failed: collar opening and shoulders could not be located.');
+      rejectFit('collar-landmarks','Quality check failed: collar opening and shoulders could not be located.');
     const hemRow=top+Math.round(depth*.91);
     if(rows[hemRow].count<span*.46||bottom>=h-2||left<2||right>=w-2)
-      throw Error('Quality check failed: the fabric outline is cropped or incomplete.');
+      rejectFit('incomplete-outline','Quality check failed: the fabric outline is cropped or incomplete.');
 
     // Keep the dominant outline and its immediate antialias pixels. Internal holes are preserved.
     for(let i=0;i<map.length;i++){
@@ -271,10 +275,10 @@ const GarmentCompiler=(()=>{
     const shoulderScale=(targetShoulder-targetNeck)/(shoulderRow-neckline);
     const sx=595/span*shoulderWidth/100;
     if([shoulderScale,torsoScale].some(ratio=>sx/ratio<.60||sx/ratio>1.72))
-      throw Error('Quality check failed: the required stretch exceeds the fitting limit.');
+      rejectFit('stretch-limit','Quality check failed: the required stretch exceeds the fitting limit.');
     const output=surface(),out=output.getContext('2d');
     const start=targetNeck-(neckline-top)*shoulderScale;
-    if(start<312)throw Error('Quality check failed: the garment would cover the protected face.');
+    if(start<312)rejectFit('face-occlusion','Quality check failed: the garment would cover the protected face.');
     const x=targetCenter-center*sx;
     out.drawImage(raster,0,top,w,shoulderRow-top,x,start,w*sx,targetShoulder-start);
     out.drawImage(raster,0,shoulderRow,w,bottom+1-shoulderRow,x,targetShoulder,w*sx,targetHem-targetShoulder);
@@ -285,7 +289,7 @@ const GarmentCompiler=(()=>{
     for(let i=3;i<torso.length;i+=4)covered+=Number(torso[i]>=220);
     if(covered<256*440*.98||collar.some((alpha,i)=>i%4===3&&alpha>30)){
       output.width=0;
-      throw Error('Quality check failed: the fitted fabric has a torso gap or covers the collar opening.');
+      rejectFit('coverage','Quality check failed: the fitted fabric has a torso gap or covers the collar opening.');
     }
     let blob;
     try{blob=await png(output)}finally{output.width=0}
@@ -337,12 +341,12 @@ const GarmentCompiler=(()=>{
     const depth=bottom-top+1,span=right-left+1;
     if(depth<200||depth/span<1.55||depth/span>3.7||
       top<1||bottom>=h-1||left<1||right>=w-1)
-      throw Error('Show the complete waistband and two full-length legs against a plain contrasting backdrop.');
+      rejectFit('trousers-outline','Show the complete waistband and two full-length legs against a plain contrasting backdrop.');
     const waistRow=rows[top+Math.round(depth*.045)];
     const center=(waistRow.left+waistRow.right)/2;
     const waistWidth=waistRow.right-waistRow.left+1;
     if(waistRow.count<waistWidth*.92||waistWidth<span*.58)
-      throw Error('The waistband must face the camera and remain fully visible.');
+      rejectFit('waist-landmarks','The waistband must face the camera and remain fully visible.');
 
     function legPair(y){
       const legs=[];
@@ -357,15 +361,15 @@ const GarmentCompiler=(()=>{
     const knee=top+Math.round(depth*.57),ankle=top+Math.round(depth*.91);
     const knees=legPair(knee),ankles=legPair(ankle);
     if(!knees||!ankles||Math.min(...ankles.map(a=>a.width))/Math.max(...ankles.map(a=>a.width))<.66)
-      throw Error('Separate both trouser legs and keep both hems at similar heights.');
+      rejectFit('leg-landmarks','Separate both trouser legs and keep both hems at similar heights.');
     const splitStart=top+Math.round(depth*.085);
     const split=Array.from({length:knee-splitStart},(_,i)=>splitStart+i)
       .find(y=>legPair(y)&&legPair(y+3)&&legPair(y+6));
     if(split===undefined||split>top+depth*.50)
-      throw Error('The crotch and leg separation could not be registered.');
+      rejectFit('crotch-landmarks','The crotch and leg separation could not be registered.');
 
     const gap=largestInteriorGap(map,w,left,top,right,bottom);
-    if(gap>Math.max(10,span*depth*.00035))throw Error('The trouser mask contains holes. Try a clearer photo.');
+    if(gap>Math.max(10,span*depth*.00035))rejectFit('interior-mask-holes','The trouser mask contains holes. Try a clearer photo.');
 
     const target=cuts.denim;
     const sx=(target.right-target.left)*width/360/waistWidth;
@@ -378,7 +382,7 @@ const GarmentCompiler=(()=>{
     const shoeCenters=[148,207].map(x=>x*width/360);
     const legOffset=ankles.map((a,i)=>shoeCenters[i]-(targetCenter+(a.x-center)*sx));
     if(Math.max(...legOffset.map(Math.abs))>62||scales.some(sy=>sx/sy<.55||sx/sy>1.8))
-      throw Error('This silhouette would need too much stretching or falls outside the shoe positions.');
+      rejectFit('stance-stretch','This silhouette would need too much stretching or falls outside the shoe positions.');
 
     for(let i=0;i<map.length;i++){
       if(map[i]===3)continue;
