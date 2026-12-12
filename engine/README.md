@@ -25,7 +25,19 @@ The fixture server has no image API route. The browser keeps the source and comp
 
 ## Deploy to Sites
 
-Use `engine/` as the standalone Sites source root. Run `npm run build` from that directory to produce the Worker module at `dist/server/index.js`. The deployment archive contains `.openai/hosting.json` and `dist/server/index.js`. The Worker receives runtime bindings through its `env` argument.
+Use `engine/` as the Sites deployment root. Run `npm run build` with the Studio source and its assets present. The build detects a Studio tree beside the engine files in a standalone Sites checkout or at the parent of `engine/` in the GitHub checkout. The deployment archive contains `.openai/hosting.json`, `dist/server/index.js`, and the full `drizzle/` migration directory, including `meta/_journal.json`. The Worker receives runtime bindings through its `env` argument.
+
+### Rehearse the wardrobe migration
+
+`npm test` runs the migration rehearsal on Node with `node:sqlite` available. It installs the original migration history in a temporary database, seeds representative pre-upgrade records, takes a consistent SQLite backup, and applies `0011_personal_bottom_slot.sql`. It checks the old outfit, wardrobe, Library, and paid-trial records, exercises the upgraded wardrobe route with a legacy R2 fixture, and restores the backup into a second database before reapplying the migration. Both databases and all test records are local fixtures.
+
+For a hosted rehearsal, use a separate private Sites project with a distinct project ID and newly provisioned `DB` and `BUCKET` bindings. Use catalog controls or consented test assets. Leave the image API key and paid dispatch settings absent. Push to that project's source repository, build the archive from the exact pushed commit, and deploy to the private project's `/preview`. Sites applies the migrations in the archive before activating the Worker. Verify that the new project's `wardrobe_outfits` exposes the nullable `bottom` column and that the live project still has its prior deployment and bindings. An owner-only project can verify signed-in versus signed-out access. A hosted two-account test also needs a permitted second signed-in identity on the test project.
+
+### Release and recovery
+
+Migration 0011 adds a nullable column and keeps the existing top and preset fields readable by the previous Worker. Verify the D1 recovery point and corresponding R2 backup in the production environment before activating the upgraded Worker against real data. The SQLite backup rehearsal covers temporary SQLite databases.
+
+A prior Worker can provide a code rollback before the new Worker accepts wardrobe writes. After the new Worker accepts writes, preserve the additive schema and use a compatible Worker that can read the current storage generations and personal bottoms. Sites code rollback preserves database and object bindings and their current state. Coordinate a production data restore separately if needed because reverting a database snapshot also reverts later writes.
 
 Owner-private Sites require platform authentication. A browser on the public GitHub Pages site needs an anonymously reachable health endpoint for a credential-free cross-origin request. The `Origin` header is used for CORS and does not authenticate callers.
 
