@@ -440,7 +440,8 @@ lab('dispatchCase').onclick=async()=>{
   lab('approveCase').checked=false;lab('dispatchCase').disabled=true;
   lab('experimentStatus').textContent='Waiting for the provider and raw storage…';
   try{
-    await experiment('dispatch',id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirmation:'I approve one paid image edit',ceilingCents:ceiling,model:pricing.model})});
+    const {architecture,fingerprint}=await (await experiment('preflight',id)).json();
+    await experiment('dispatch',id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({architecture,fingerprint,confirmation:'I approve one paid image edit',ceilingCents:ceiling,model:pricing.model})});
     await listCases();lab('caseSelect').dispatchEvent(new Event('change'));
   }catch(error){lab('experimentStatus').textContent=error.message}
 };

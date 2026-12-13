@@ -265,7 +265,34 @@ async function experimentPricing(env,owner,query){
 }
 
 const garmentOnlyPrompt="Fit only the garment from image two to the exact pose, scale and lighting in reference image one, as if on an invisible mannequin. Preserve the cut, folds, volume, seams, print, lettering, logo and texture. Keep the original canvas framing. Output only fabric and garment hardware on transparent alpha. The collar opening, armholes and space outside fabric must be transparent. Exclude head, neck, skin, arms, hands, trousers, shoes, mannequin and background.";
-async function buildExperimentMultipart(env,row,sourceKey,texture,garmentOnly=false){
+const directTemplates={
+  tee:"crew-neck T-shirt, preserve rib collar and short sleeve openings",
+  jersey:"football jersey, preserve badge, sponsor lettering and mesh",
+  polo:"polo shirt, preserve folded collar and button placket",
+  long:"long-sleeve shirt, preserve cuffs and sleeve length",
+  hoodie:"hoodie, preserve hood volume and drawstrings",
+  jeans:"jeans, preserve denim wash, leg taper and ankle openings",
+  tailored:"tailored trousers, preserve pleats, crease and break",
+  cargo:"cargo trousers, preserve pocket placement and leg volume"
+};
+function directPrompt(profile,masked){
+  if(!["tee","jeans","tailored","cargo"].includes(profile))throw Error("Profile outside DirectFit pilot");
+  return [
+    "Reconstruct the exact "+directTemplates[profile]+" in image 2 as physically worn in image 1.",
+    "Image 1 fixes anatomy, pose, camera, full canvas registration, scale and studio lighting.",
+    "Preserve fabric, colors, proportions, intended fit, every logo, lettering, print, seam and stitch.",
+    "Use natural folds, volume and contact shadows. Never crop, recenter, redesign or add packaging or tags.",
+    masked?"Edit only the masked garment region. Return the whole dressed reference, preserving identity, hands, other clothing and background.":
+      "Return only fitted fabric. Exclude skin, hair, hands, other garments, shoes and scenery. Leave openings and background transparent if supported, otherwise use a uniform contrasting matte."
+  ].join(" ");
+}
+async function requestDigest(bytes){
+  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join("");
+}
+export async function buildExperimentMultipart(env,row,sourceKey,texture,architecture="legacy"){
+  if(!["legacy","garment-only","direct-a","direct-b"].includes(architecture))throw Error("Unknown architecture");
+  const direct=architecture.startsWith("direct-"),masked=architecture==="direct-b";
+  const garmentOnly=architecture==="garment-only";
   const source=await env.BUCKET.get(sourceKey),ref=texture?.("/studio/assets/male/base.webp");
   if(!source||!ref)throw Error("Source image or pose reference is unavailable");
   const suffix={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"}[row.mime];
@@ -275,10 +302,22 @@ async function buildExperimentMultipart(env,row,sourceKey,texture,garmentOnly=fa
   if(!await photoBytes(garment)||!await photoBytes(reference))throw Error("Image bytes do not match the declared formats");
   const prompt="Fit the "+experimentProfiles[row.profile]+" from image two onto the exact pose shown in image one. Preserve the garment cut, texture, logos and seams. Return only the aligned upper body with visible neck, arms and hands, on transparent alpha. Exclude the head, trousers, shoes and scenery. Keep the original camera and full canvas registration.";
   const fields={...imageEditOptions,prompt:garmentOnly?garmentOnlyPrompt:prompt};
+  if(direct){
+    delete fields.background;
+    fields.prompt=directPrompt(row.profile,masked);
+  }
   const body=new FormData();
   for(const file of [reference,garment])body.append("image[]",file);
   for(const [name,value] of Object.entries(fields))body.set(name,value);
-  return {body,fields};
+  if(masked){
+    const mask=texture("/studio/assets/male/directfit-"+(row.profile==="tee"?"shirt":"trousers")+".webp");
+    if(!mask)throw Error("Missing edit mask");
+    body.set("mask",new File([mask],"mask.webp",{type:"image/webp"}));
+  }
+  const images=await Promise.all([...body.values()].filter(v=>v instanceof File).map(async f=>[f.name,f.type,await requestDigest(await f.arrayBuffer())]));
+  const version=direct?"directfit-1":"legacy-1";
+  const fingerprint=await requestDigest(new TextEncoder().encode(JSON.stringify([architecture,version,row.profile,"vell-male-athletic-v1",fields,images])));
+  return {body,fields,fingerprint,architecture,version,direct};
 }
 
 function definitiveRetry(row){
@@ -347,7 +386,7 @@ export async function qualityExperiment(request,env,owner,texture){
   const key=prefix(id),sourceKey=prefix(original.id)+"original";
   if(request.method==="GET"&&action==="preflight"){
     try{
-      const {body,fields}=await buildExperimentMultipart(env,row,sourceKey,texture,url.searchParams.get("architecture")==="garment-only");
+      const {body,fields,fingerprint,architecture,version,direct}=await buildExperimentMultipart(env,row,sourceKey,texture,url.searchParams.get("architecture")??"legacy");
       const envelope=new Request("https://api.openai.com/v1/images/edits",{method:"POST",body});
       const contentType=envelope.headers.get("content-type");
       if(!/^multipart\/form-data; boundary=/.test(contentType))throw Error("Missing multipart boundary");
@@ -356,7 +395,7 @@ export async function qualityExperiment(request,env,owner,texture){
       for(const [index,file] of files.entries()){
         if(!(file instanceof File)||file.name!==original[index].name||file.type!==original[index].type||file.size!==original[index].size||!await photoBytes(file))throw Error("Multipart image validation failed");
       }
-      return json(200,{validated:true,dispatched:false,contentType,images:files.map(file=>({name:file.name,type:file.type,size:file.size})),fields});
+      return json(200,{validated:true,dispatched:false,fingerprint,architecture,version,dryRunOnly:direct,contentType,images:files.map(file=>({name:file.name,type:file.type,size:file.size})),fields});
     }catch(error){return json(422,{error:safeTransportError(error,env)})}
   }
   if(request.method==="POST"&&action==="prepare-retry"){
@@ -440,8 +479,10 @@ export async function qualityExperiment(request,env,owner,texture){
     if(!previous||!definitiveRetry(previous)||await env.BUCKET.head(prefix(row.retry_of)+"result"))return json(409,{error:"The original attempt is not eligible for retry"});
   }
   let payload;
-  try{payload=await buildExperimentMultipart(env,row,sourceKey,texture)}
+  try{payload=await buildExperimentMultipart(env,row,sourceKey,texture,approval.architecture)}
   catch(error){return json(422,{error:safeTransportError(error,env)})}
+  if(payload.direct)return json(423,{error:"DirectFit is preflight only"});
+  if(payload.fingerprint!==approval.fingerprint)return json(409,{error:"Repeat preflight for this request"});
   const {body,fields}=payload;
   try{
     const {response,body:models}=await getModel(env,crypto.randomUUID());

@@ -5,7 +5,7 @@
   "engines": {"node": ">=20"},
   "scripts": {
     "build": "node build-sites.mjs",
-    "test": "node handler.test.mjs && node garments/wardrobe-migration.test.mjs",
+    "test": "node handler.test.mjs && node garments/wardrobe-migration.test.mjs && node garments/directfit.test.mjs",
     "start": "node server.mjs"
   }
 }
