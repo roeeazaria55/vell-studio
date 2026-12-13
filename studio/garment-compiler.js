@@ -122,14 +122,15 @@ const GarmentCompiler=(()=>{
     const ctx=raster.getContext('2d',{willReadFrequently:true});
     try{ctx.drawImage(source,0,0,w,h)}finally{source.close?.()}
     const pixels=ctx.getImageData(0,0,w,h);
-    if(!crewNeckContour)GarmentContract.requirePass(GarmentContract.inspect(pixels,profileId));
+    const inspected=crewNeckContour?null:GarmentContract.requirePass(GarmentContract.inspect(pixels,profileId));
+    const band=inspected?.backBand;
     const {map,rows,top,bottom,left,right,background}=isolate(pixels,w,h);
     if(background!=='source alpha')rejectFit('missing-alpha','Garment-only fitting requires transparent source fabric.');
     const depth=bottom-top+1,span=right-left+1;
     const shoulderRow=top+Math.round(depth*.23),shoulder=rows[shoulderRow];
     const center=Math.round((shoulder.left+shoulder.right)/2);
     let neckline=Array.from({length:Math.round(depth*.19)},(_,i)=>top+i)
-      .find(y=>map[y*w+center]===3&&map[(y+1)*w+center]===3&&map[(y+2)*w+center]===3);
+      .find(y=>(!band||y>band.row)&&map[y*w+center]===3&&map[(y+1)*w+center]===3&&map[(y+2)*w+center]===3);
     let photoCollar;
     if(crewNeckContour!==undefined){
       // Experimental flat-lay only. Five user-supplied points mark the front inner
@@ -187,6 +188,9 @@ const GarmentCompiler=(()=>{
         pixels.data[i*4+3]=0;
     }
     ctx.putImageData(pixels,0,0);
+    // The rear band sits behind the fixed neck. Occlude it only in the
+    // registered layer, leaving both front collar leaves and the raw PNG intact.
+    if(band)ctx.clearRect(band.left,0,band.right-band.left+1,band.row);
     if(photoCollar){
       // Remove the photographed back panel and label above the visible front rim.
       // Draw a geometric contour rather than recoloring the source fabric.
@@ -214,18 +218,40 @@ const GarmentCompiler=(()=>{
     const shoulderScale=(targetShoulder-targetNeck)/(shoulderRow-neckline);
     const sx=profile.width/span*shoulderWidth/100;
     const nativeStart=targetNeck-(neckline-top)*shoulderScale;
-    const start=(!photoCollar||registeredAnatomy)?Math.max(312,nativeStart):nativeStart;
-    const collarScale=(targetNeck-start)/(neckline-top);
+    const start=band?310:(!photoCollar||registeredAnatomy)?Math.max(312,nativeStart):nativeStart;
+    const collarStart=band?start+12:start;
+    const collarScale=(targetNeck-collarStart)/(neckline-(band?.row??top));
     if([collarScale,shoulderScale,torsoScale].some(ratio=>sx/ratio<.60||sx/ratio>1.72))
       rejectFit('stretch-limit','Quality check failed: the required stretch exceeds the fitting limit.');
     const output=surface(),out=output.getContext('2d');
-    if(start<312)rejectFit('face-occlusion','Quality check failed: the garment would cover the protected face.');
+    if(start<(band?310:312))rejectFit('face-occlusion','Quality check failed: the garment would cover the protected face.');
     const x=targetCenter-center*sx;
     if(!photoCollar||registeredAnatomy){
-      out.drawImage(raster,0,top,w,neckline-top,x,start,w*sx,targetNeck-start);
+      if(band)out.drawImage(raster,0,top,w,band.row-top,x,start,w*sx,collarStart-start);
+      const front=band?.row??top;
+      out.drawImage(raster,0,front,w,neckline-front,x,collarStart,w*sx,targetNeck-collarStart);
       out.drawImage(raster,0,neckline,w,shoulderRow-neckline,x,targetNeck,w*sx,targetShoulder-targetNeck);
     }else out.drawImage(raster,0,top,w,shoulderRow-top,x,start,w*sx,targetShoulder-start);
     out.drawImage(raster,0,shoulderRow,w,bottom+1-shoulderRow,x,targetShoulder,w*sx,targetHem-targetShoulder);
+    if(band){
+      // Keep the face clear and tuck only the rear collar behind the neck.
+
+      // Fit the outer sleeve columns to the fixed rig cuff line. The central
+      // artwork is left alone. Ease the offset to zero before the waist.
+      const frame=out.getImageData(0,405,width,396),dest=frame.data,before=dest.slice();
+      for(let col=0;col<width;col++){
+        const d=Math.abs(col-targetCenter);
+        if(d<=145)continue;
+        const u=Math.min(1,(d-145)/50),drop=Math.round(46*u*u*(3-2*u));
+        if(!drop)continue;
+        for(let y=0;y<395;y++){
+          const at=y<180+drop?y*180/(180+drop):180+(y-180-drop)*215/(215-drop);
+          const a=Math.floor(at),f=at-a,p=(a*width+col)*4,q=(y*width+col)*4;
+          for(let k=0;k<4;k++)dest[q+k]=before[p+k]*(1-f)+before[p+width*4+k]*f;
+        }
+      }
+      out.putImageData(frame,0,405);
+    }
     raster.width=0;
     const torso=out.getImageData(552,480,256,440).data;
     const collar=out.getImageData(targetCenter-5,targetNeck-16,10,10).data;
@@ -241,7 +267,7 @@ const GarmentCompiler=(()=>{
     return {processed,blob,cut,contract,kind:profile.kind,characterId:'male',rig,quality:photoCollar?'experimental':'passed',garmentOnly:true,upperPlate:false,registeredAnatomy,
       anchors:{neck:[targetCenter,targetNeck],leftShoulder:[Math.round(x+shoulder.left*sx),targetShoulder],
         rightShoulder:[Math.round(x+shoulder.right*sx),targetShoulder],waist:[targetCenter,targetHem]},
-      registration:{profile:profile.name,fitMethod:registeredAnatomy?'experimental-crew-neck-matte-v2':photoCollar?'experimental-crew-neck-v1':'fabric-v1',sourceBounds:[left,top,right,bottom],neckline,
+      registration:{profile:profile.name,...(band?{backBand:band}:{}),fitMethod:registeredAnatomy?'experimental-crew-neck-matte-v2':photoCollar?'experimental-crew-neck-v1':'fabric-v1',sourceBounds:[left,top,right,bottom],neckline,
         ...(photoCollar?{photoCollar}:{}),
         shoulderRow,offsetX,offsetY,shoulderWidth,scale:[sx,shoulderScale,torsoScale]}};
   }
@@ -595,7 +621,7 @@ const GarmentCompiler=(()=>{
 
       ctx.save();
       ctx.clip(upperPath(target));
-      if(layer?.garmentOnly)FixedGarmentRig.draw(ctx,body,'anatomy',registered);
+      if(layer?.garmentOnly)FixedGarmentRig.draw(ctx,body,'anatomy',registered||Boolean(layer.registration?.backBand));
       else if(!layer?.upperPlate){
         ctx.drawImage(layer?body:top,0,0,360,542);
       }

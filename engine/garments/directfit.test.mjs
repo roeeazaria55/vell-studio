@@ -114,3 +114,21 @@ test("France grant is bound to the payload and spent once even in a race",async 
   assert.equal(edits,1);assert.equal(stored,1);
   db.close();
 });
+
+test("folded jersey requires a clear aperture beneath trim and rejects solid caps",async()=>{
+  const vm=await import("node:vm");
+  const gate=vm.runInNewContext(readFileSync(new URL("../../studio/garment-only.js",import.meta.url),"utf8")+";GarmentContract",{Path2D:class {}});
+  const width=500,height=600,data=new Uint8ClampedArray(width*height*4);
+  function box(x,y,w,h,rgba){
+    for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++)data.set(rgba,(j*width+i)*4);
+  }
+  const inspect=()=>gate.inspect({width,height,data},"jersey");
+  box(50,100,400,130,[0,30,155,255]);box(140,200,220,350,[0,30,155,255]);
+  box(200,50,100,25,[225,225,225,255]);box(200,75,100,7,[160,6,6,255]);
+  box(205,82,90,40,[0,0,0,0]);
+  assert.ok(inspect().passed&&inspect().backBand);
+  box(205,82,90,40,[100,100,100,255]);
+  assert.ok(inspect().failures.includes("mannequin neck cap"));
+  box(205,82,90,40,[0,0,0,0]);box(200,75,100,7,[130,130,130,255]);
+  assert.equal(inspect().passed,false);
+});

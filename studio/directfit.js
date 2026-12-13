@@ -57,7 +57,7 @@ const DirectFit=(()=>{
     // A clean provider crop can still be too large for the registered rig.
     // Use the same measured fabric fit as the wardrobe for these portraits.
     if(kind==='shirt'&&width===1024&&height===1536){
-      const selected=({shirt:'tee',jersey:'tee',long:'hoodie'})[profile]||profile;
+      const selected=({shirt:'tee',long:'hoodie'})[profile]||profile;
       const fitted=await GarmentCompiler.fitFabric(fabric?await png(ctx):raw,selected);
       const aligned=await createImageBitmap(fitted.blob);
       try{ctx.globalCompositeOperation='copy';ctx.drawImage(aligned,0,0)}

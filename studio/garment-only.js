@@ -94,7 +94,38 @@ const GarmentContract=(()=>{
         }
       return {fill:alpha/n,skin:skin/n,gray:gray/n};
     }
-    const collar=region(.464,0,.536,.05);
+    // A folded sports collar can have a back band ABOVE a true alpha hole.
+    // Require a broad light textile band, a contrasting bound seam and a
+    // contiguous empty aperture below. A solid neutral neck cap still fails.
+    let backBand=null;
+    if(profile==='jersey'||profile==='polo'){
+      const mid=Math.round((l+r)/2),span=r-l,depth=b-t;
+      let white=0,seam=0;
+      for(let y=t;y<t+depth*.09;y++){
+        let bright=0,trim=0;
+        for(let x=mid-Math.floor(span*.07);x<=mid+Math.floor(span*.07);x++){
+          const i=(y*w+x)*4;
+          if(data[i+3]<200)continue;
+          const [red,green,blue]=[data[i],data[i+1],data[i+2]];
+          if(Math.min(red,green,blue)>172&&Math.abs(red-blue)<40)bright++;
+          if(red>65&&red>green*2&&red>blue*2)trim++;
+        }
+        if(bright>span*.115)white++;
+        if(white>depth*.012&&trim>span*.10)seam++;
+        if(seam<depth*.004||data[(y*w+mid)*4+3]>10)continue;
+        const clear=(x,row)=>data[(row*w+x)*4+3]<16;
+        let left=mid,right=mid;
+        const row=y+Math.round(depth*.008);
+        while(left>l&&clear(left-1,row))left--;
+        while(right<r&&clear(right+1,row))right++;
+        if(right-left<span*.15||right-left>span*.29)continue;
+        const offset=(row-t)/depth;
+        if(region(.45,offset,.55,offset+.04).fill<.01){
+          backBand={left,right,row};break;
+        }
+      }
+    }
+    const collar=backBand?region(.46,(backBand.row-t)/(b-t),.54,(backBand.row-t)/(b-t)+.04):region(.464,0,.536,.05);
     if(!lower&&collar.fill>.15)failures.push('opaque collar opening');
     if(!lower&&collar.gray>.15)failures.push('mannequin neck cap');
     let arms=false,hands=false,skin=!lower&&collar.skin>.08;
@@ -123,7 +154,7 @@ const GarmentContract=(()=>{
     if(skin)failures.push('skin-like region');
     if(arms)failures.push('arm-like geometry');
     if(hands)failures.push('hand-like geometry');
-    return {passed:!failures.length,failures,arms,hands,skin,bounds};
+    return {passed:!failures.length,failures,arms,hands,skin,bounds,backBand};
   }
   function requirePass(result){
     if(!result.passed)throw Error('fails garment-only contract · '+result.failures.join(', '));
