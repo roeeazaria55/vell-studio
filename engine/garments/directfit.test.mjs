@@ -124,7 +124,7 @@ test("folded jersey requires a clear aperture beneath trim and rejects solid cap
   }
   const inspect=()=>gate.inspect({width,height,data},"jersey");
   box(50,100,400,130,[0,30,155,255]);box(140,200,220,350,[0,30,155,255]);
-  box(200,50,100,25,[225,225,225,255]);box(200,75,100,7,[160,6,6,255]);
+  box(200,50,100,60,[0,30,155,255]);box(200,50,100,25,[225,225,225,255]);box(200,75,100,7,[160,6,6,255]);
   box(205,82,90,40,[0,0,0,0]);
   assert.ok(inspect().passed&&inspect().backBand);
   box(205,82,90,40,[100,100,100,255]);
