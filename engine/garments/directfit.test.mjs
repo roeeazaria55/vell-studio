@@ -28,6 +28,7 @@ test("approval binds actual multipart fields and bytes before reservation",async
   const fixture={OPENAI_API_KEY:"test",VELL_ENABLE_PAID_EDITS:"approved",VELL_TRIAL_MODE:"single-test",
     BUCKET:{get:()=>env.BUCKET.get(source),put:async()=>{}},
     DB:{prepare:sql=>({bind:()=>({run:async()=>{},first:()=>{
+      if(sql.includes("COUNT(*) AS total"))return {total:0,trial:0};
       if(sql.includes("approved_ms"))return {approved_ms:1};
       if(sql.includes("RETURNING"))reservations++;
       return {id,profile:"tee",mime:"image/webp"};
@@ -66,4 +67,26 @@ test("approval binds actual multipart fields and bytes before reservation",async
     assert.equal(file.name,expected[i].name);
     assert.deepEqual(await file.arrayBuffer(),await expected[i].arrayBuffer());
   }
+});
+
+test("France checks the stored original only and respects exhausted trial before provider lookup",async t=>{
+  const {qualityExperiment}=await import("./edit.mjs");
+  const mock=t.mock.method(globalThis,"fetch",()=>{throw Error("Unexpected provider access")});
+  const image=texture("/studio/assets/male/denim.webp");
+  let duplicate=false;
+  const fixture={OPENAI_API_KEY:"test",BUCKET:{get:async key=>{
+    const file=new Blob([duplicate||key==="old"?texture("/studio/assets/contract/france.png"):image]);
+    return Object.assign(file,{httpMetadata:{contentType:"image/webp"}});
+  }},DB:{prepare:sql=>({bind:()=>({first:()=>sql.includes("COUNT(*) AS total")?{total:6,trial:3}:
+    sql.includes("approved_ms")?{approved_ms:1}:sql.includes("input_digest")?{input_digest:"stored",result_key:"old"}:{profile:"jersey",mime:"image/webp"}})})}};
+  const run=(action,init)=>qualityExperiment(new Request("https://example.org/?action="+action,init),fixture,"owner",texture);
+  const proof=await (await run("france-preflight")).json();
+  assert.equal(proof.quota.remaining,0);
+  assert.equal(proof.dispatched,false);
+  assert.equal(proof.fingerprint,(await build(undefined,"jersey")).fingerprint);
+  const request={method:"POST",headers:{Origin:"https://example.org"},body:JSON.stringify({confirmation:"I approve one paid image edit",model:proof.fields.model,ceilingCents:50,architecture:proof.architecture,fingerprint:proof.fingerprint})};
+  assert.equal((await run("dispatch&id="+proof.sourceHash,request)).status,423);
+  duplicate=true;
+  assert.equal((await run("france-preflight")).status,422);
+  assert.equal(mock.mock.callCount(),0);
 });

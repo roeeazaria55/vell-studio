@@ -500,7 +500,7 @@ const Wardrobe=(()=>{
     showRetryState(state);
     if(!state.id){message(state.retryBlockReason);return;}
     message(['Last scan',state.id.slice(0,8),state.state,state.failure,state.diagnostics?.message].filter(Boolean).join(' · '));
-    const kind={tee:'shirt',tank:'tank',hoodie:'sweatshirt'}[state.profile];
+    const kind={tee:'shirt',jersey:'shirt',tank:'tank',hoodie:'sweatshirt'}[state.profile];
     if(!photo&&state.savedReview&&kind){
       const name=state.savedReview.name||GarmentCompiler.profiles[state.profile].name;
       byId('garmentKind').value=kind;
@@ -539,7 +539,7 @@ const Wardrobe=(()=>{
       if(!pricing.enabled||!quota.remaining)throw Error('The paid retry is unavailable.');
       if(!GarmentContract.approve(proof,'Use '+pricing.model+' (estimated $'+(pricing.estimateCents/100).toFixed(2)+' USD). The request passed offline validation. Use one of your '+quota.remaining+' remaining calls and reserve $'+(pricing.ceiling/100).toFixed(2)+' USD?'))return;
       const id=previous.retryPending?previous.id:(await (await checked(await scanRequest('prepare-retry',previous.id,JSON.stringify({confirmed:true})))).json()).id;
-      const kind={tee:'shirt',tank:'tank',hoodie:'sweatshirt'}[previous.profile];
+      const kind={tee:'shirt',jersey:'shirt',tank:'tank',hoodie:'sweatshirt'}[previous.profile];
       scanDraft={id,source,kind,name:byId('garmentName').value.trim()||GarmentCompiler.profiles[previous.profile].name};
       byId('garmentKind').value=kind;
       message('Processing · waiting for the provider…');

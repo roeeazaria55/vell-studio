@@ -152,7 +152,7 @@ export async function personalWardrobe(request,env,identity){
     const reviewAssets={source:prefix(source.id)+"original",processed:prefix(trial.id)+"result",layer:prefix(trial.id)+"layer/"+review.layerDigest};
     if((await Promise.all(Object.values(reviewAssets).map(k=>env.BUCKET.head(k)))).some(item=>!item))return reply(409,{error:"Review images are missing"});
     const profile=trial.corrected_profile||trial.profile;
-    const kind={tee:"shirt",polo:"shirt",tank:"tank",hoodie:"sweatshirt"}[profile];
+    const kind={tee:"shirt",jersey:"shirt",polo:"shirt",tank:"tank",hoodie:"sweatshirt"}[profile];
     if(!kind||(review.kind&&review.kind!==kind))return reply(400,{error:"Unsupported reviewed garment"});
     const hex=review.layerDigest.slice(0,32);
     const newId=[hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-");

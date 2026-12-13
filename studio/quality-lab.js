@@ -537,3 +537,35 @@ lab('contractFile').onchange=async e=>{
   const file=e.target.files[0];
   if(file)try{await compareContract(file,profile.value)}catch(error){contractColumns[2].textContent=error.message}
 };
+
+lab('rawDownload').onclick=async()=>{
+  const id=lab('caseSelect').value;
+  try{
+    const [,raw]=await readStored(id);
+    download(raw,'vell-'+(id?.slice(0,10)||'legacy')+'-raw.png');
+  }catch(error){lab('exportStatus').textContent=error.message}
+};
+lab('franceCheck').onclick=async()=>{
+  const stage=lab('franceStage'),photo=lab('franceSource'),status=lab('franceProof');
+  stage.hidden=true;photo.hidden=true;status.textContent='Checking original upload…';
+  try{
+    const proof=await (await experiment('france-preflight')).json();
+    const source=await (await fetch('/api/garments/experiment?action=france-preflight&source='+proof.sourceHash)).blob();
+    if(await QualityBundle.digest(await source.arrayBuffer())!==proof.sourceHash)throw Error('Source verification failed');
+    if(photo.src)URL.revokeObjectURL(photo.src);
+    photo.src=URL.createObjectURL(source);await photo.decode();photo.hidden=false;
+    status.textContent=(proof.quota.remaining?'Verify the original before staging.':'Quota exhausted · read only.')+'\n'+JSON.stringify(proof,null,2);
+    stage.hidden=!proof.quota.remaining;
+    stage.onclick=async()=>{
+      stage.disabled=true;
+      try{
+        const id=await GarmentCompiler.stageExperiment(source,'jersey');
+        await listCases();lab('caseSelect').value=id;lab('caseSelect').dispatchEvent(new Event('change'));
+        const check=await (await experiment('preflight',id)).json();
+        if(check.fingerprint!==proof.fingerprint)throw Error('Unexpected staged payload');
+        status.textContent='Source staged. No edit sent.';
+      }catch(error){status.textContent=error.message}
+      finally{stage.disabled=false}
+    };
+  }catch(error){status.textContent=error.message}
+};

@@ -41,6 +41,10 @@
   </details>
   <p>Review stored garments at full resolution. Fitting runs in this browser.</p>
   <details id="storedExperiments" open><summary>Experiment cases</summary>
+    <button type="button" id="franceCheck">France · inspect original &amp; request (free)</button>
+    <img id="franceSource" alt="Stored original upload" hidden style="max-width:100%">
+    <pre id="franceProof" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+    <button type="button" id="franceStage" hidden>Confirm France original &amp; stage only</button>
     <p id="trialBudget"></p>
     <button id="activateTrial" type="button" disabled>Approve and activate trial</button>
     <p id="experimentStatus" role="status"></p>
@@ -49,6 +53,7 @@
     <div id="cropControls" hidden></div>
     <button id="stageCase" type="button" disabled>Crop and stage source</button>
     <label>Stored case <select id="caseSelect"><option value="">France jersey benchmark</option></select></label>
+    <button id="rawDownload" type="button">Download selected raw PNG</button>
     <button id="exportStored" type="button" disabled>Download selected case bundle</button>
     <p id="exportStatus" role="status"></p>
     <label id="paidApproval" hidden><input id="approveCase" type="checkbox"> Approve one paid edit at the displayed ceiling</label>

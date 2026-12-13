@@ -13,6 +13,7 @@ const GarmentCompiler=(()=>{
   };
   const profiles={
     tee:{name:'T-shirt',status:'experimental',kind:'shirt',sleeve:'short',width:595,seam:.34,hem:'straight',occlusion:'visible forearms'},
+    jersey:{name:'France jersey',status:'original only',kind:'shirt',sleeve:'short',width:595,seam:.34,hem:'natural',occlusion:'visible forearms'},
     polo:{name:'Polo',status:'France jersey benchmark',kind:'shirt',sleeve:'short',width:595,seam:.34,hem:'natural',occlusion:'visible forearms'},
     tank:{name:'Tank top',status:'experimental',kind:'tank',sleeve:'none',width:410,seam:.29,hem:'natural',occlusion:'open armholes'},
     hoodie:{name:'Hoodie',status:'experimental',kind:'sweatshirt',sleeve:'long',width:620,seam:.36,hem:'banded',occlusion:'cuffs over wrists'},

@@ -250,7 +250,7 @@ export async function editGarment(request, env, userId, requestId = crypto.rando
 
 const experimentProfiles={tee:"crew-neck T-shirt",polo:"polo",tank:"tank top",hoodie:"hoodie",jacket:"jacket"};
 const experimentConfirmation="I approve one paid image edit";
-const firstTrialProfiles=new Set(["tee","tank","hoodie"]);
+const firstTrialProfiles=new Set(["tee","tank","hoodie","jersey"]);
 const firstTrialBudget=150,firstTrialCeiling=50;
 const firstTrialConfirmation="I approve the first garment trial";
 async function experimentPricing(env,owner,query){
@@ -331,6 +331,26 @@ export async function qualityExperiment(request,env,owner,texture){
     const used=await query("SELECT COUNT(*) AS total, COALESCE(SUM(first_trial),0) AS trial FROM quality_experiment WHERE reserved IS NOT NULL").first();
     return {used:used.trial,remaining:Math.max(0,Math.min(3-used.trial,5-used.total))};
   };
+  // Pin the original upload, never the generated France reference or the newest scan.
+  async function franceSource(){
+    const record=await query("SELECT input_digest,result_key FROM garment_trial_calls WHERE id=2 AND user_id=? AND operation='compiler' AND state='completed'",owner).first();
+    if(!record?.input_digest||!record.result_key)throw Error("France benchmark unavailable");
+    const key=record.input_digest+"/original";
+    const [original,old]=await Promise.all([env.BUCKET.get(key),env.BUCKET.get(record.result_key)]);
+    if(!original||!old)throw Error("Missing France source or comparison");
+    const bytes=await original.arrayBuffer(),hash=await requestDigest(bytes);
+    if(hash===await requestDigest(await old.arrayBuffer())||hash===await requestDigest(texture("/studio/assets/contract/france.png")))
+      throw Error("A generated result cannot be the France source");
+    return {bytes,hash,mime:original.httpMetadata?.contentType};
+  }
+  if(request.method==="GET"&&action==="france-preflight"){
+    try{
+      const {bytes,hash,mime}=await franceSource();
+      if(url.searchParams.get("source")===hash)return new Response(bytes,{headers:{"Content-Type":mime,"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
+      const {fields,images,version,architecture,fingerprint}=await garmentRequest("jersey",texture("/studio/assets/male/base.webp"),bytes,mime);
+      return json(200,{profile:"jersey",validated:true,dispatched:false,dryRunOnly:true,sourceHash:hash,fields,images,version,architecture,fingerprint,quota:await quota()});
+    }catch{return json(422,{error:"Cannot verify the original France upload. No edit sent."})}
+  }
   if(request.method==="GET"&&action==="status"&&!id){
     const latest=await query("SELECT id FROM quality_experiment WHERE owner=? ORDER BY COALESCE(reserved,created) DESC, created DESC, id DESC LIMIT 1",owner).first();
     if(!latest)return json(200,{id:null,quota:await quota(),retryBlockReason:"No scan has been uploaded."});
@@ -353,11 +373,17 @@ export async function qualityExperiment(request,env,owner,texture){
     const length=Number(request.headers.get("content-length"));
     if(!length||length>8*1024*1024)return json(413,{error:"Source image is too large"});
     const data=await request.formData(),profile=data.get("profile"),file=data.get("garment");
-    if(!firstTrialProfiles.has(profile))return json(400,{error:"Choose T-shirt, Tank top or Hoodie for this trial"});
+    if(!firstTrialProfiles.has(profile))return json(400,{error:"Choose T-shirt, Jersey, Tank top or Hoodie for this trial"});
     const bytes=await photoBytes(file);
     if(!bytes)return json(400,{error:"Expected a PNG, WebP or JPEG"});
     const hash=await crypto.subtle.digest("SHA-256",bytes);
     const key=Array.from(new Uint8Array(hash),byte=>byte.toString(16).padStart(2,"0")).join("");
+    if(profile==="jersey"){
+      try{
+        const original=await franceSource();
+        if(key!==original.hash||file.type!==original.mime)throw Error();
+      }catch{return json(422,{error:"Only the verified France original is eligible for this pilot"})}
+    }
     await env.BUCKET.put(prefix(key)+"original",bytes,{httpMetadata:{contentType:file.type}});
     await query("INSERT OR IGNORE INTO quality_experiment(owner,id,profile,mime,created) VALUES (?,?,?,?,?)",owner,key,profile,file.type,Date.now()).run();
     return json(200,{id:key});
@@ -468,6 +494,14 @@ export async function qualityExperiment(request,env,owner,texture){
   const approval=await request.json();
   if(approval?.confirmation!==experimentConfirmation||approval.ceilingCents!==pricing.ceiling||approval.model!==MODEL||retiredModel(MODEL))
     return json(400,{error:"Explicit approval of the current case ceiling is required"});
+  if(!(await quota()).remaining)return json(423,{error:"Trial quota exhausted. No request sent."});
+  if(row.profile==="jersey"){
+    if(row.retry_of||row.reserved)return json(409,{error:"No repeat France edit"});
+    try{
+      const original=await franceSource();
+      if(id!==original.hash||row.mime!==original.mime)throw Error();
+    }catch{return json(409,{error:"Recheck the France source"})}
+  }
   if(row.retry_of){
     const previous=await query("SELECT * FROM quality_experiment WHERE owner=? AND id=?",owner,row.retry_of).first();
     if(!previous||!definitiveRetry(previous)||await env.BUCKET.head(prefix(row.retry_of)+"result"))return json(409,{error:"The original attempt is not eligible for retry"});
@@ -476,6 +510,7 @@ export async function qualityExperiment(request,env,owner,texture){
   let payload;
   try{payload=await buildExperimentMultipart(env,row,sourceKey,texture,approval.architecture)}
   catch(error){return json(422,{error:safeTransportError(error,env)})}
+  if(row.profile==="jersey"&&payload.images[1][2]!==id)return json(409,{error:"France image changed"});
   if(payload.fingerprint!==approval.fingerprint)return json(409,{error:"Repeat preflight for this request"});
   const {body,fields}=payload;
   try{
