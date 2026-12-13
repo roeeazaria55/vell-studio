@@ -482,7 +482,17 @@ lab('activateTrial').onclick=async()=>{
     await listCases();
   }catch(error){lab('experimentStatus').textContent=error.message;lab('activateTrial').disabled=false}
 };
-if(localOnly){
+if(new URLSearchParams(location.search).get('fit')==='maccabi'){
+  lab('storedExperiments').hidden=true;
+  profile.value='tee';
+  fetch('/studio/assets/contract/maccabi.png').then(r=>{
+    if(!r.ok)throw Error('Maccabi fixture unavailable');
+    return r.blob();
+  }).then(raw=>{
+    localEvidence={raw,origin:'Maccabi reference'};
+    return run();
+  }).catch(error=>{lab('labStatus').textContent=error.message});
+}else if(localOnly){
   lab('storedExperiments').hidden=true;
   lab('experimentPlan').closest('details').hidden=true;
   lab('localEvidence').open=true;

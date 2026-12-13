@@ -567,7 +567,8 @@ const GarmentCompiler=(()=>{
     return pending;
   }
   async function compose(layer,bottom,personal){
-    if(!personal&&layer?.garmentOnly&&layer.registration?.backBand&&layer.rig===rig)
+    if(!personal&&layer?.garmentOnly&&layer.rig===rig&&Object.hasOwn(bottoms,bottom)&&
+      (layer.registration?.backBand||DirectFit.isVNeck(layer)))
       return DirectFit.composeRegistered(layer,bottom);
     const target=layer?.cut||cuts.denim,rawLower=personal?.cut||cuts[bottom];
     const registered=layer?.registeredAnatomy===true&&layer.quality==='experimental';

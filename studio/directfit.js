@@ -9,19 +9,48 @@ const DirectFit=(()=>{
     return Math.round(center-(center-edge)*((x-675)/193)**2);
   }
   const cache=new Map();
-  // Exclude the original trousers alongside the fingertips on this rig only.
   const anatomy=new Path2D('M0 0H1360V950H0Z M320 950H444L463 1040V1210H320Z M914 950H1045V1210H877L881 1010Z');
-  // Native-alpha separation follows the narrow gap between fingertips
-  // and trouser pockets on the fixed rig.
-  const jerseyHands=new Path2D('M320 950H430L426 999L450 1020L464 1060V1130H458V1210H320Z M1045 950H922L916 995L900 1010L881 1060L879 1118L885 1140V1210H1045Z');
-  const jerseyLower=new Path2D('M0 0H1360V945H900V1010L881 1060L879 1118L906 1140V1210H1360V2048H0V1210H458V1130H464V1060L450 1020V945H0Z');
-  function drawAnatomy(ctx,body,handsOnly,folded=false){
+  // Continuous native contours. Preserve the original alpha along both
+  // wrists and fingers instead of splitting the anatomy at the waistband.
+  const skin=new Path2D(
+    'M0 0H1360V306H752 Q743 375 678 372 Q614 375 606 306H0Z '+
+    'M320 590 Q444 613 488 608 Q498 618 498 633 C484 720 462 850 444 937 Q436 988 453 1020 L464 1060V1210H320Z '+
+    'M1045 590 Q925 613 868 608 Q858 618 858 633 C872 720 892 850 904 937 Q911 985 888 1020 L881 1060L879 1118L879 1140V1210H1045Z');
+  const lower=new Path2D('M0 0H1360V945H900V1010L881 1060L879 1118L906 1140V1210H1360V2048H0V1210H458V1130H464V1060L450 1020V945H0Z');
+  function drawAnatomy(ctx,body,handsOnly,fitted){
     ctx.save();
-    if(!(folded&&handsOnly))ctx.clip(FixedGarmentRig.registeredSkin);
-    ctx.clip(folded&&handsOnly?jerseyHands:anatomy);
-    if(handsOnly)ctx.drawImage(body,0,950,W,270,0,950,W,270);
-    else ctx.drawImage(body,0,0,W,950,0,0,W,950);
+    if(!fitted)ctx.clip(FixedGarmentRig.registeredSkin);
+    ctx.clip(fitted?skin:anatomy);
+    const y=handsOnly?950:0;
+    ctx.drawImage(body,0,y,W,handsOnly?260:950,0,y,W,handsOnly?260:950);
     ctx.restore();
+  }
+  // Fit only the perimeter of the two measured short sleeves. Inverse
+  // mapping leaves chest graphics at their original sampling coordinates.
+  function drape(top){
+    const ctx=surface();
+    ctx.drawImage(top.ctx.canvas,0,0);
+    const frame=ctx.getImageData(350,300,660,710),dst=frame.data,src=dst.slice();
+    const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
+    for(let y=301;y<1009;y++)for(let x=351;x<1009;x++){
+      const d=Math.abs(x-680),side=Math.sign(x-680);
+      const neck=ease((415-y)/80)*ease((150-d)/52)*ease(d/58);
+      const sleeve=ease((d-148)/50)*ease((y-416)/184)*ease((770-y)/130);
+      const hem=ease((y-805)/170)*ease((d-110)/75);
+      const u=x-350+side*(neck*(top.folded?3:13)-hem*(top.folded?13:6)-sleeve*ease((235-d)/40)*7);
+      const v=y-300-sleeve*(top.folded?2:32)-hem*4;
+      if(u===x-350&&v===y-300)continue;
+      const i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j;
+      const p=(j*660+i)*4,q=((y-300)*660+x-350)*4;
+      for(let k=0;k<4;k++)dst[q+k]=(1-b)*((1-a)*src[p+k]+a*src[p+4+k])+b*((1-a)*src[p+2640+k]+a*src[p+2644+k]);
+    }
+    ctx.putImageData(frame,350,300);
+    if(top.folded){
+      // Occlude the two rear trim tips behind the lateral neck silhouette.
+      ctx.globalCompositeOperation='destination-out';
+      ctx.fill(new Path2D('M616 304H741Q749 322 735 333Q680 352 624 333Q611 322 616 304Z'));
+    }
+    return ctx.canvas;
   }
   function surface(){
     const canvas=document.createElement('canvas');
@@ -40,12 +69,13 @@ const DirectFit=(()=>{
   const png=ctx=>new Promise((resolve,reject)=>ctx.canvas.toBlob(b=>b?resolve(b):reject(Error('PNG encoding failed'))));
   async function register(raw,kind,fabric,profile=kind){
     if(!['shirt','trousers'].includes(kind)||raw.size>32*1024*1024)throw Error('Unsupported input');
-    let folded=false;
+    let folded=false,vNeck=false;
     const trace=['raw_received'],ctx=surface(),bitmap=await createImageBitmap(raw);
     const {width,height}=bitmap,scale=H/height;
     try{
       if(width<1024||height<1536||height>4096||Math.abs(width*scale-W)>8)throw Error('Registration needs full portrait frame');
-      ctx.imageSmoothingQuality='high';
+      if(scale===1&&width===W)ctx.imageSmoothingEnabled=false;
+      else ctx.imageSmoothingQuality="high";
       ctx.drawImage(bitmap,(W-width*scale)/2,0,width*scale,H);
       const contract=GarmentContract.inspect(ctx.getImageData(0,0,W,H),kind==='trousers'?kind:profile);
       GarmentContract.requirePass(contract);
@@ -65,6 +95,7 @@ const DirectFit=(()=>{
       const selected=({shirt:'tee',long:'hoodie'})[profile]||profile;
       const fitted=await GarmentCompiler.fitFabric(fabric?await png(ctx):raw,selected);
       folded=Boolean(fitted.registration.backBand);
+      vNeck=isVNeck(fitted);
       const aligned=await createImageBitmap(fitted.blob);
       try{ctx.globalCompositeOperation='copy';ctx.drawImage(aligned,0,0)}
       finally{aligned.close();ctx.globalCompositeOperation='source-over'}
@@ -84,7 +115,7 @@ const DirectFit=(()=>{
     const anchors=shirt?[[500,410],[860,410],[680,760]]:[[550,1040],[810,1040],[550,1590],[810,1590]];
     if(invalid||count<100000||anchors.some(([x,y])=>!opaque(x,y)))throw Error('Coverage or protected anatomy failed. Supply isolated fabric alpha.');
     trace.push('technical_validation_passed','visual_review_pending');
-    return {rig,kind,contract,folded,garmentOnly:true,ctx,opaque,trace,quality:trace.at(-1),anchors,scale,blob:await png(ctx)};
+    return {rig,kind,contract,folded,vNeck,garmentOnly:true,ctx,opaque,trace,quality:trace.at(-1),anchors,scale,blob:await png(ctx)};
   }
   async function compose(top,bottom,mode='untucked'){
     const personal=typeof bottom!=='string';
@@ -97,6 +128,7 @@ const DirectFit=(()=>{
       }
       if(!overlap)throw Error('Incompatible waistband');
     }
+    const fitted=top.folded||top.vNeck;
     const ctx=surface(),body=await catalog('base');
     if(personal){
       const shoes=await catalog('denim');
@@ -108,23 +140,35 @@ const DirectFit=(()=>{
       for(let x=460;x<=895;x++)ctx.lineTo(x,boundary(bottom,x)-2);
       ctx.lineTo(907,1210);ctx.lineTo(W,1210);ctx.lineTo(W,H);
       ctx.lineTo(0,H);ctx.lineTo(0,1210);ctx.lineTo(448,1210);ctx.clip();
-      if(top.folded)ctx.clip(jerseyLower);
+      if(fitted)ctx.clip(lower);
       ctx.drawImage(await catalog(bottom),0,0);
       ctx.restore();
     }
+    if(fitted)drawAnatomy(ctx,body,false,true);
+    const cloth=fitted?drape(top):top.ctx.canvas;
+    // Cast only onto existing skin and pants. Keep external alpha clean.
     ctx.save();
     ctx.globalCompositeOperation='source-atop';
-    ctx.shadowColor='rgba(0,0,0,.18)';ctx.shadowBlur=9;ctx.shadowOffsetY=5;
-    ctx.drawImage(top.ctx.canvas,0,0);
+    ctx.shadowColor=fitted?'rgba(32,15,8,.36)':'rgba(0,0,0,.18)';
+    ctx.shadowBlur=fitted?12:9;ctx.shadowOffsetY=fitted?7:5;
+    ctx.drawImage(cloth,0,0);
     ctx.restore();
-    drawAnatomy(ctx,body,false);
-    ctx.drawImage(top.ctx.canvas,0,0);
-    drawAnatomy(ctx,body,true,top.folded);
+    if(!fitted)drawAnatomy(ctx,body,false,false);
+    ctx.drawImage(cloth,0,0);
+    drawAnatomy(ctx,body,true,fitted);
     return png(ctx);
   }
   async function composeRegistered(layer,bottom){
-    const top=await register(layer.blob,'shirt',null,'jersey');
-    return compose({...top,folded:true},bottom);
+    const top=await register(layer.blob,'shirt',null,layer.registration.backBand?'jersey':'tee');
+    return compose({...top,folded:Boolean(layer.registration.backBand),vNeck:!layer.registration.backBand},bottom);
   }
-  return {register,compose,composeRegistered,catalog,rig};
+  function isVNeck(layer){
+    const r=layer.registration;
+    // Allow antialias rounding differences between canvas decoders.
+    const [l,t,right,b]=r?.sourceBounds||[];
+    return r?.fitMethod==='fabric-v1'&&!r.offsetX&&!r.offsetY&&r.shoulderWidth===100&&
+      Math.abs(r.neckline-354)<=2&&Math.abs(r.shoulderRow-437)<=2&&
+      Math.max(Math.abs(l-171),Math.abs(t-249),Math.abs(right-853),Math.abs(b-1067))<=2;
+  }
+  return {isVNeck,register,compose,composeRegistered,catalog,rig};
 })();
