@@ -176,7 +176,7 @@ async function run(event){
         const blob=await GarmentCompiler.compose(next,choice);
         const timings={total:elapsed(renderStart),stages:GarmentCompiler.metrics.slice(-3)};
         comparisons.set(choice,blob);
-        renders[choice]={...await inspectRender(blob,reference),timings};
+        renders[choice]={...await inspectRender(blob,reference),timings,fit:await DirectFit.diagnostics(blob)};
       }catch(error){
         renders[choice]={error:error.message,timings:{total:elapsed(renderStart)}};
       }
@@ -191,7 +191,7 @@ async function run(event){
     }
     if(afterUrl)showComparison(beforeUrl,afterUrl,baseline,next.anchors);
     const report={caseId:local?null:id||null,origin:local?.origin||'owner-stored',profile:profile.value,rigId:next.rig,
-      engineVersion:next.registration.fitMethod||'profile-registration-v2',baseline,baselineError,
+      compositor:DirectFit.version,engineVersion:next.registration.fitMethod||'profile-registration-v2',baseline,baselineError,
       timingsMs:{load:loadMs,fit:fitMs,total:0},layer:await inspectLayer(next.blob),registration:next.registration,contract:next.contract,
       faceReferencePatch:{...facePatch,...faceThresholds},renders};
     report.timingsMs.total=elapsed(started);

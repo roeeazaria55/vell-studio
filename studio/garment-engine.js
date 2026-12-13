@@ -183,6 +183,7 @@ const GarmentEngine=(()=>{
   }
   function assetKey({account,id,compiled},part){
     const path=typeof part==='string'?[part]:['fit',part.rigId,part.engineVersion];
+    if(part==='layer'||typeof part!=='string')path.push(DirectFit.version);
     const generation=compiled?.storageGeneration;
     return generation?[account,id,...path,generation]:[account,id,...path];
   }

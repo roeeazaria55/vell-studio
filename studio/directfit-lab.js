@@ -37,7 +37,7 @@ if(new URLSearchParams(location.search).get('directfit')==='1'){
     for(const url of urls.splice(0))URL.revokeObjectURL(url);
     status.textContent='Processing locally…';
     const start=performance.now(),entries=[],kind=lab('dfKind').value;
-    const report={engine:'directfit-2',rig:DirectFit.rig,category:kind,providerCalls:0,quality:'rejected',failures:{}};
+    const report={engine:DirectFit.version,rig:DirectFit.rig,category:kind,providerCalls:0,quality:'rejected',failures:{}};
     delete pair[kind];
     function add(name,blob){
       if(blob){addImage(entries,name,blob);show(name,blob)}
@@ -64,12 +64,19 @@ if(new URLSearchParams(location.search).get('directfit')==='1'){
         try{
           const result=await DirectFit.compose(pair.shirt,key==='personal'?pair.trousers:key);
           add('direct-'+key,result);
-          report.compositions.push({shirt:pair.shirt.assetId,trousers:key==='personal'?pair.trousers.assetId:key});
+          report.compositions.push({fit:await DirectFit.diagnostics(result),shirt:pair.shirt.assetId,trousers:key==='personal'?pair.trousers.assetId:key});
           if(first){first=false;await crops(result,entries)}
         }catch(e){report.failures[key]=e.message}
       }
     }catch(e){report.failures[kind]=e.message}
     finally{
+      if(Object.keys(report.failures).length){
+        report.quality='rejected';
+        report.trace=[...(report.trace||[]),'rejected'];
+      }else if(report.compositions?.length){
+        report.trace=[...report.trace,'technical_validation_passed','visual_review_pending'];
+        report.quality='visual_review_pending';
+      }
       report.localMs=Math.round(performance.now()-start);
       status.textContent=JSON.stringify(report,null,2);
       review.disabled=report.quality!=='visual_review_pending';
@@ -80,7 +87,7 @@ if(new URLSearchParams(location.search).get('directfit')==='1'){
           status.textContent='Check all criteria and clear the failure category before approval.';return;
         }
         if(!accepted&&!reason){status.textContent='Enter the failure category.';return}
-        report.quality=accepted?'approved':'rejected';
+        report.quality=accepted?'visual_approved':'rejected';
         report.trace.push(report.quality);
         if(!accepted){report.failures.visual=reason;delete pair[kind]}
         review.disabled=true;

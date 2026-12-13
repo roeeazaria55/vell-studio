@@ -164,6 +164,7 @@ test("sign-out cancels stale wardrobe reads and prevents a previous layer from b
   const dataset = {trial: "owner"};
   const requests = [];
   const engine = runInNewContext(source + "\nGarmentEngine", {
+    DirectFit:{version:"test"},
     document: {documentElement: {dataset}},
     performance, URLSearchParams, GarmentCompiler: {mark() {}}, indexedDB: {open() {throw Error("unavailable")}},
     fetch(url) {return new Promise(resolve => requests.push({url, resolve}))}
@@ -518,7 +519,7 @@ test("Studio queues body and outfit changes in order with the body active at sel
   const gate=new Promise(resolve=>{release=resolve});
   const calls=[],errors=[],dataset={trial:"owner"},S={characterId:"male",look:2,activeSource:"wardrobe",build:"Athletic",height:185};
   const controller=runInNewContext(source.slice(start,end)+"\nOutfitController",{
-    S,document:{documentElement:{dataset}},toast:error=>errors.push(error),
+    inspecting:false,S,document:{documentElement:{dataset}},toast:error=>errors.push(error),
     GarmentEngine:{async studio(patch){
       calls.push(JSON.parse(JSON.stringify(patch)));
       if(calls.length===1)await gate;

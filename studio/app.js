@@ -7,9 +7,11 @@ const copy=x=>JSON.parse(JSON.stringify(x));
 function radarValues(traits){return Array.from({length:5},(_,i)=>30+([...(traits.join('|')+'#'+i)].reduce((h,c)=>(Math.imul(h,31)+c.charCodeAt(0))>>>0,19+i*97)%65))}
 function defaults(character=Characters.female){let traits=['Curious','Creative','Gentle'];return {characterId:character.id,look:0,grade:0,real:75,height:character.baseHeight,build:character.baseBuild,frame:'full',posture:'Relaxed',identity:0,name:character.identities[0][0],seed:character.seed,traits,radar:radarValues(traits),tune:Object.fromEntries(Object.entries(tuneConfig).map(([k,c])=>[k,{preset:c.multi?[]:c.presets[0],color:0,values:copy(c.sliders)}])),favorites:[],cart:[],saved:[]}}
 const libraryKey='vell.studio.library',selectionKey='vell.studio.selection';
+const fitParams=new URLSearchParams(location.search);
+const inspecting=document.documentElement.dataset.trial==='owner'&&fitParams.get('diagnose')==='1';
 let restoredWardrobe;
 try{restoredWardrobe=localStorage.getItem('vell.wardrobe.character')}catch{}
-let S=defaults((restoredWardrobe==='male'||restoredWardrobe==='male-closed')?Characters.male:Characters.female),history=[copy(S)],cursor=0,tab='STYLE',side='Outfits',category='all',openGroup=null,filterStart=0,lookToken=0,randomToken=0,toastTimer,storyTimer,shuffleTimer,shuffleAngle=0,randAngle=0,randomBusy=false,saving=false,filterToken=0;
+let S=defaults((inspecting||restoredWardrobe==='male'||restoredWardrobe==='male-closed')?Characters.male:Characters.female),history=[copy(S)],cursor=0,tab='STYLE',side='Outfits',category='all',openGroup=null,filterStart=0,lookToken=0,randomToken=0,toastTimer,storyTimer,shuffleTimer,shuffleAngle=0,randAngle=0,randomBusy=false,saving=false,filterToken=0;
 const icons={cart:'<path d="M3 4h2l2.4 11h11.8l2-8H6"/><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/>',heart:'<path d="M20.8 8.6c0 4.5-8.8 9.6-8.8 9.6S3.2 13.1 3.2 8.6A4.6 4.6 0 0 1 12 6.7a4.6 4.6 0 0 1 8.8 1.9Z"/>',bag:'<rect x="4" y="7" width="16" height="14" rx="2"/><path d="M8 8V6a4 4 0 0 1 8 0v2"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',edit:'<path d="m4 16-1 5 5-1L20 8l-4-4ZM14 6l4 4"/>',shuffle:'<path d="M3 6h3c5 0 5 12 10 12h5m-4-4 4 4-4 4M3 18h3c2 0 3-2 4-4m3-4c1-2 2-4 4-4h4m-4-4 4 4-4 4"/>',cloud:'<path d="M6 18a4 4 0 1 1 .8-7.9 6 6 0 0 1 11.4 1.3A3.4 3.4 0 1 1 18 18Z"/>',face:'<circle cx="12" cy="12" r="9"/><path d="M8 10h.01M16 10h.01M8 15q4 4 8 0"/>',hair:'<path d="M5 15C1 5 8 2 12 2s11 3 7 13M5 15v3m14-3v3M7 8q6 4 12 0M7 12v5m10-5v5"/>',makeup:'<path d="m8 3 5 3-3 6-5-3Z M5 9l5 3-5 9-3-2Z M17 3v6m-3-3h6"/>',body:'<circle cx="12" cy="4" r="2"/><path d="M5 8l7 2 7-2m-7 2v5m0 0-4 7m4-7 4 7"/>',shirt:'<path d="m8 3-5 3-2 5 5 2v8h12v-8l5-2-2-5-5-3q-4 5-8 0Z"/>',acc:'<path d="M12 3 3 10l9 11 9-11-9-7ZM3 10h18M8 10l4 11 4-11"/>',tattoo:'<path d="M3 21c3-6 8-10 17-17-1 8-5 14-12 15l-5 2Zm5-2 5-7"/>',details:'<path d="m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5Z"/>',random:'<path d="M20 7a9 9 0 0 0-15-2L2 8m0-5v5h5m-3 9a9 9 0 0 0 15 2l3-3m0 5v-5h-5"/>',grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',athletic:'<path d="M3 9v6m3-9v12m12-12v12m3-9v6M6 12h12"/>',moon:'<path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/>',formal:'<path d="m5 3 5 4 2-2 2 2 5-4 3 18H2L5 3Zm5 4-2 5 4 9 4-9-2-5"/>',dress:'<path d="M8 3v5l-5 13h18L16 8V3m-8 5h8"/>',hoodie:'<path d="M7 8 3 11l-2 9h5l1-5v6h10v-6l1 5h5l-2-9-4-3M7 8a5 5 0 0 1 10 0l-5 5-5-5Zm5 5v5"/>',chevron:'<path d="m6 9 6 6 6-6"/>',undo:'<path d="m9 5-6 6 6 6M3 11h11a6 6 0 0 1 6 6v2"/>',redo:'<path d="m15 5 6 6-6 6m6-6H10a6 6 0 0 0-6 6v2"/>',pose:'<path d="M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5"/><circle cx="12" cy="8" r="2"/><path d="M8 16q4-7 8 0"/>',check:'<path d="m5 12 4 4L19 6"/>'};
 const ic=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${icons[n]||''}</svg>`;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -124,7 +126,7 @@ const OutfitController={
   requestedOutfit:null,displayedOutfit:null,persistedOutfit:null,
   writes:Promise.resolve(),
   persist(selection,outfit){
-    if(document.documentElement.dataset.trial==='signin')return;
+    if(inspecting||document.documentElement.dataset.trial==='signin')return;
     const saved={...selection,build:S.build,height:S.height};
     if(!GarmentEngine.studio){
       try{localStorage.setItem(selectionKey,JSON.stringify(saved))}catch{}
@@ -165,7 +167,7 @@ async function showLook(index,proposal,onCatalogReady){
         const bottom=outfit.trousers||'denim';
         const cacheKey=trousers=>JSON.stringify([item?.account||bottomItem?.account||'local',model.id,item?.compiled?.rig||'base',
           item?.id,item?.compiled?.storageGeneration||item?.updatedAt,
-          bottomItem?.id,bottomItem?.compiled?.storageGeneration||bottomItem?.updatedAt,trousers,3]);
+          bottomItem?.id,bottomItem?.compiled?.storageGeneration||bottomItem?.updatedAt,trousers,DirectFit.version]);
         const key='wardrobe:'+cacheKey(bottom);
         if(token!==lookToken)return;
         if(!proposal&&$('figs').lastElementChild?.dataset.key===key){await wipeInProgress;return token===lookToken&&$('figs').lastElementChild?.dataset.key===key}
@@ -174,7 +176,7 @@ async function showLook(index,proposal,onCatalogReady){
         const loadBottom=bottomItem?()=>GarmentEngine.layer?GarmentEngine.layer(bottomItem):Promise.resolve(bottomItem.compiled):undefined;
         Wardrobe.trace('Composing '+(bottomItem?.name||bottom));
         const verified=proposal?.verified;
-        if(verified?.trousers===bottom){
+        if(!item?.compiled?.garmentOnly&&verified?.trousers===bottom){
           const sameLayers=Object.hasOwn(verified,'bottomId')
             ?verified.topId===(item?.id||null)&&verified.bottomId===(bottomItem?.id||null):!bottomItem;
           if(sameLayers)GarmentCompiler.remember(cacheKey(bottom),verified.blob);
@@ -199,7 +201,7 @@ async function showLook(index,proposal,onCatalogReady){
       await wipeInProgress;
       if(token!==lookToken){URL.revokeObjectURL(url);return false;}
       Wardrobe.composite(composition.blob);
-      Object.assign(visible.style,{position:'absolute',inset:'0',width:'100%',height:'100%',objectFit:'contain'});
+      Object.assign(visible.style,{position:'absolute',inset:'0',width:'100%',height:'100%',objectFit:'contain',objectPosition:'center bottom'});
       incoming.append(visible);
       incoming.dataset.key=key;
       incoming.dataset.wornId=composition.id||'';
@@ -438,7 +440,8 @@ $('icons').innerHTML=[['cart','Cart'],['heart','Favourites'],['bag','Library'],[
 $('undo').innerHTML=ic('undo')+'Undo';$('redo').innerHTML=ic('redo')+'Redo';$('reset').innerHTML=ic('random')+'Reset';$('undo').onclick=()=>travelHistory(-1);$('redo').onclick=()=>travelHistory(1);$('pose').onclick=()=>setFrame(frames[(frames.indexOf(S.frame)+1)%frames.length]);$('reset').onclick=()=>{let old=copy(S),base=defaults(character());base.cart=old.cart;base.favorites=old.favorites;base.saved=old.saved;applySnapshot(base);commit();toast('Reset to default')};$('realRange').oninput=()=>{S.real=+$('realRange').value;applyReal()};$('realRange').onchange=commit;$('filterBtn').onclick=()=>$('dropdown').classList.toggle('open');$('nextFilter').onclick=()=>{filterStart=(filterStart+1)%grades.length;renderFilters();$('thumbs').classList.remove('nudge');void $('thumbs').offsetWidth;$('thumbs').classList.add('nudge')};$('saveBtn').onclick=saveLook;$('rewrite').onclick=()=>{let a=[...traitNames];for(let i=a.length-1;i>0;i--){let j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}S.traits=a.slice(0,3);S.radar=radarValues(S.traits);renderPersonality();typeStory();commit()};
 document.addEventListener('click',e=>{if(!e.target.closest('#lib,#bagBtn,#saveBtn'))$('lib').classList.remove('open');if(!e.target.closest('#dropdown'))$('dropdown').classList.remove('open');if(!e.target.closest('#moreMenu,#moreBtn'))$('moreMenu').classList.remove('open')});document.addEventListener('keydown',e=>{if($('garmentDialog').open||e.target.isContentEditable||['INPUT','TEXTAREA','SELECT','SUMMARY'].includes(e.target.tagName))return;if(e.key==='Escape'){openSheet('');$('lib').classList.remove('open');$('dropdown').classList.remove('open');$('moreMenu').classList.remove('open')}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();travelHistory(e.shiftKey?1:-1)}else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();stepLook(e.key==='ArrowLeft'?-1:1)}});$('figs').append(fig(0,character()));if(restoredWardrobe===character().id)Wardrobe.showWardrobe();renderAll();updateViews();size();addEventListener('load',indicators);requestAnimationFrame(()=>requestAnimationFrame(()=>{stage.dataset.ready=''}));requestAnimationFrame(helix)}
 init();
-if(document.documentElement.dataset.trial!=='signin'){
+if(inspecting)fitDiagnostic(fitParams);
+else if(document.documentElement.dataset.trial!=='signin'){
   const initialToken=lookToken,initialLibrary=S.saved,initialBody=[S.build,S.height];
   GarmentEngine.read('male').then(({outfit,selection,library})=>{
     if(initialToken!==lookToken||Wardrobe.busy()||saving||S.saved!==initialLibrary||S.build!==initialBody[0]||S.height!==initialBody[1]){
@@ -461,4 +464,44 @@ if(document.documentElement.dataset.trial!=='signin'){
     else if(library){S.saved=library;renderSaved();}
     history=[copy(S)];cursor=0;historyButtons();
   }).catch(error=>Wardrobe.trace(error.message,true));
+}
+
+// Owner-only, read-only replay through the normal scanner. No wardrobe writes.
+async function fitDiagnostic(params){
+  const box=document.createElement('details');
+  box.style.cssText='position:fixed;z-index:9999;top:10%;left:2%;max-width:96vw;max-height:65vh;overflow:auto;background:#111e;color:white;padding:9px;font:13px monospace';
+  const label=document.createElement('summary'),report=document.createElement('pre');
+  label.textContent='DirectFit · loading';
+  report.style.whiteSpace='pre-wrap';report.style.overflowWrap='anywhere';
+  box.append(label);document.body.append(box);
+  try{
+    const id=params.get('case'),fixture=params.get('fit')==='maccabi';
+    if(!fixture&&!/^[a-f0-9]{64}$/.test(id||''))throw Error('Choose an owner case');
+    const request=await fetch(fixture?'/studio/assets/contract/maccabi.png':
+      '/api/garments/experiment?action=result&id='+id,{cache:'no-store'});
+    if(!request.ok)throw Error('Owner asset unavailable');
+    const profile=fixture?'tee':params.get('profile')||'tee';
+    const layer=await GarmentCompiler.processStored(await request.blob(),'shirt',profile);
+    const hash=await DirectFit.digest(layer.blob);
+    let busy=false;
+    async function render(bottom){
+      if(busy)return;
+      busy=true;
+      try{
+        let cache;
+        const blob=await GarmentCompiler.composite(['qa',hash,layer.rig,bottom].join('/'),async()=>layer,bottom,null,v=>cache=v);
+        const info=await DirectFit.diagnostics(blob,cache);
+        if(!await showLook(S.look,{previewBlob:blob,trousers:bottom,name:'Fit review'}))throw Error('Scan interrupted');
+        report.textContent=JSON.stringify({...info,displayScale:Body.scale(S,character())},null,2);
+        label.textContent='DirectFit · '+bottom+' · '+cache+' · '+info.compositeHash.slice(0,10);
+      }catch(error){label.textContent='Rejected · '+error.message}
+      finally{busy=false}
+    }
+    for(const [key,name] of Object.entries(GarmentCompiler.bottoms)){
+      const b=document.createElement('button');b.textContent=name;b.style.cssText='color:white;padding:9px';
+      b.onclick=()=>render(key);box.append(b);
+    }
+    box.append(report);
+    await render('denim');
+  }catch(error){label.textContent='Rejected · '+error.message}
 }

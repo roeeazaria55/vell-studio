@@ -216,7 +216,11 @@ const GarmentCompiler=(()=>{
       targetNeck+(shoulderRow-neckline)*(targetHem-targetNeck)/(bottom+1-neckline);
     const targetCenter=680+offsetX,torsoScale=(targetHem-targetShoulder)/(bottom+1-shoulderRow);
     const shoulderScale=(targetShoulder-targetNeck)/(shoulderRow-neckline);
-    const sx=profile.width/span*shoulderWidth/100;
+    const nominal=profile.width/span*shoulderWidth/100;
+    const short=profile.sleeve==='short'&&!photoCollar;
+    if(short&&(Math.abs(nominal/torsoScale-1)>.12||torsoScale<.45||torsoScale>1.45))
+      rejectFit('scale','Unsupported shirt aspect ratio or scale');
+    const sx=short&&shoulderWidth===100?torsoScale:nominal;
     const nativeStart=targetNeck-(neckline-top)*shoulderScale;
     const start=band?310:(!photoCollar||registeredAnatomy)?Math.max(312,nativeStart):nativeStart;
     const collarStart=band?start+12:start;
@@ -233,25 +237,6 @@ const GarmentCompiler=(()=>{
       out.drawImage(raster,0,neckline,w,shoulderRow-neckline,x,targetNeck,w*sx,targetShoulder-targetNeck);
     }else out.drawImage(raster,0,top,w,shoulderRow-top,x,start,w*sx,targetShoulder-start);
     out.drawImage(raster,0,shoulderRow,w,bottom+1-shoulderRow,x,targetShoulder,w*sx,targetHem-targetShoulder);
-    if(band){
-      // Keep the face clear and tuck only the rear collar behind the neck.
-
-      // Fit the outer sleeve columns to the fixed rig cuff line. The central
-      // artwork is left alone. Ease the offset to zero before the waist.
-      const frame=out.getImageData(0,405,width,396),dest=frame.data,before=dest.slice();
-      for(let col=0;col<width;col++){
-        const d=Math.abs(col-targetCenter);
-        if(d<=145)continue;
-        const u=Math.min(1,(d-145)/50),drop=Math.round(46*u*u*(3-2*u));
-        if(!drop)continue;
-        for(let y=0;y<395;y++){
-          const at=y<180+drop?y*180/(180+drop):180+(y-180-drop)*215/(215-drop);
-          const a=Math.floor(at),f=at-a,p=(a*width+col)*4,q=(y*width+col)*4;
-          for(let k=0;k<4;k++)dest[q+k]=before[p+k]*(1-f)+before[p+width*4+k]*f;
-        }
-      }
-      out.putImageData(frame,0,405);
-    }
     raster.width=0;
     const torso=out.getImageData(552,480,256,440).data;
     const collar=out.getImageData(targetCenter-5,targetNeck-16,10,10).data;
@@ -267,7 +252,7 @@ const GarmentCompiler=(()=>{
     return {processed,blob,cut,contract,kind:profile.kind,characterId:'male',rig,quality:photoCollar?'experimental':'passed',garmentOnly:true,upperPlate:false,registeredAnatomy,
       anchors:{neck:[targetCenter,targetNeck],leftShoulder:[Math.round(x+shoulder.left*sx),targetShoulder],
         rightShoulder:[Math.round(x+shoulder.right*sx),targetShoulder],waist:[targetCenter,targetHem]},
-      registration:{profile:profile.name,...(band?{backBand:band}:{}),fitMethod:registeredAnatomy?'experimental-crew-neck-matte-v2':photoCollar?'experimental-crew-neck-v1':'fabric-v1',sourceBounds:[left,top,right,bottom],neckline,
+      registration:{engine:DirectFit.version,profile:profile.name,...(band?{backBand:band}:{}),fitMethod:registeredAnatomy?'experimental-crew-neck-matte-v2':photoCollar?'experimental-crew-neck-v1':'fabric-v1',sourceBounds:[left,top,right,bottom],neckline,
         ...(photoCollar?{photoCollar}:{}),
         shoulderRow,offsetX,offsetY,shoulderWidth,scale:[sx,shoulderScale,torsoScale]}};
   }
@@ -550,12 +535,15 @@ const GarmentCompiler=(()=>{
     return baseImages.get(name);
   }
   function remember(key,blob){
+    key=DirectFit.version+key;
     composites.delete(key);
     composites.set(key,Promise.resolve(blob));
     if(composites.size>cacheLimit)composites.delete(composites.keys().next().value);
   }
-  async function composite(key,load,bottom,loadBottom){
+  async function composite(key,load,bottom,loadBottom,observe){
+    key=DirectFit.version+key;
     const hit=composites.get(key);
+    observe?.(hit?"hit":"miss");
     if(hit){composites.delete(key);composites.set(key,hit);return hit}
     const pending=(async()=>{
       const start=performance.now(),[layer,personal]=await Promise.all([load(),loadBottom?.()]);
@@ -567,9 +555,8 @@ const GarmentCompiler=(()=>{
     return pending;
   }
   async function compose(layer,bottom,personal){
-    if(!personal&&layer?.garmentOnly&&layer.rig===rig&&Object.hasOwn(bottoms,bottom)&&
-      (layer.registration?.backBand||DirectFit.isVNeck(layer)))
-      return DirectFit.composeRegistered(layer,bottom);
+    if(layer?.garmentOnly&&layer.kind==='shirt'&&layer.rig===rig&&layer.registration?.fitMethod==='fabric-v1')
+      return DirectFit.composeRegistered(layer,bottom,personal);
     const target=layer?.cut||cuts.denim,rawLower=personal?.cut||cuts[bottom];
     const registered=layer?.registeredAnatomy===true&&layer.quality==='experimental';
     const lower=registered&&rawLower&&!personal?{...rawLower,y:rawLower.y+4}:rawLower;
