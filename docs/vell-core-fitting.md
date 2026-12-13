@@ -56,3 +56,24 @@ The selection review required the mask to favor the intended garment over its we
 SlimSAM is promptable foreground selection. It has no garment taxonomy, neckline geometry or pose model. Human parsing and pose estimation can disambiguate a garment on a person but need a separate policy for flat-lay photos, and still cannot reconstruct hidden fabric. Landmark regression could replace manual rim annotation if an appropriate licensed garment dataset and an independent fit set are available. Geometry-preserving warps can limit logo deformation, but contact and occlusion have to be validated after composition. [SlimSAM checkpoint](https://huggingface.co/Xenova/slimsam-77-uniform/tree/5850ab45f587c112167512ffef949107115e26a0) · [SlimSAM upstream](https://github.com/czg1225/SlimSAM) · [Other approaches and terms](vto-techniques.md)
 
 Architecture C remains unverified. The VELL owner-only saved-result export is the first authorized source for assessing whether a generated garment layer can be reused across trousers or across a garment/rig pair. An extracted layer must have clean anatomy, preserved print, a defensible opacity mask and coordinates independent of the final frame. Local full-person diffusion was not run on the CPU-only workspace. The bounded two-stage comparison and approval gates are documented in [the paid proof proposal](vell-paid-proof.md). All experiments here used zero paid calls.
+
+## Follow-up: composition artifacts and shape filtering
+
+The black shirt layer was inspected separately from its render. The isolated layer did not show the large pale neck, shoulder or side streaks visible after composition. They came primarily from the old shirt in the base anatomy matte and from the top edge of the catalog trouser plates. The opt-in refined fit uses explicit skin boundaries traced on the existing male scan, an independently registered collar section that keeps the face boundary, and a clean waistband start for the three known catalog plates. It introduces no synthesized skin. The default Studio path and its masks remain unchanged.
+
+All three refined black-tee renders passed the 1360 × 2048 and protected face checks. In four fixed regions around the neck, sides and waist, pixels with alpha greater than 100, minimum RGB above 160 and RGB channel range below 30 fell from 384 to zero per render. This is a narrow pale-fringe measurement, not an image-quality score. The close comparison still shows a sharp waist overlap and small contour mismatches. The fit remains experimental. The catalog tee control PNGs were byte-identical for all three trousers.
+
+For the hand-annotated jeans, the stance experiment blends the vertical mapping at the hip and knee joins. It leaves the endpoint anchors in place, keeps the transition slopes between those of the adjacent segments, and changes source geometry without applying a color filter. The transition is softer but still visible at full size. The known denim control still composes and the incomplete trousers still fail at waist landmarks. Both experimental paths remain ineligible for the wardrobe.
+
+SlimSAM was also evaluated with extra category-specific prompts and shape gates. The same original 42 photos and separate 14 holdouts were used. The fit and acceptance gates were unchanged.
+
+| Result | Fixed prompts, original / holdout | Category and shape filtering, original / holdout |
+| --- | ---: | ---: |
+| Masks passed automatic preparation | 18/42 · 5/14 | 12/42 · 0/14 |
+| Existing fitter returned a composite | 2/42 · 1/14 | 1/42 · 0/14 |
+| Human visual acceptance | 0/42 · 0/14 | 0/42 · 0/14 |
+| Median CPU preparation | 1.17 s · 1.27 s | 1.38 s · 1.31 s |
+
+The surviving composite is Commons photo `93754706`. Its geometry looks sufficiently shirt-like to pass, but the transparent wrapping and price tag remain visible. Shape filtering reduces some false positives without solving garment/material selection. The data do not support enabling the filter in Studio or settling on an architecture.
+
+Reproduce the new selection by adding `--selection geometry` to `pretrained_prepare.py`, with separate output folders for the two manifests. Evaluate both with the existing `run.py` hybrid mode. In the local Quality Lab's closed crew-neck section, toggle **Use the refined anatomy matte** and repeat the same input and annotation to export a side-by-side comparison. This only changes the local experimental path and cannot approve a wardrobe item.

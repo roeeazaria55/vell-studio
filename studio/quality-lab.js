@@ -162,7 +162,7 @@ async function run(event){
     const settings=fabricSettings();
     const fitStart=performance.now(),next=await (fixed?GarmentCompiler.fitFabric(raw,profile.value,{
       offsetX:lab('fabricX').valueAsNumber,offsetY:lab('fabricY').valueAsNumber,
-      shoulderWidth:lab('fabricWidth').valueAsNumber,crewNeckContour:local?.crewNeckContour
+      shoulderWidth:lab('fabricWidth').valueAsNumber,crewNeckContour:local?.crewNeckContour,edgeRefinement:local?.registeredAnatomy
     }):GarmentCompiler.processStored(raw,selected.kind,profile.value));
     const fitMs=elapsed(fitStart);
     const guide=await overlay(next);
@@ -342,7 +342,8 @@ lab('reviewLocal').onclick=()=>{
     }
     profile.value='tee';fabricMode.checked=true;fabricMode.onchange();
   }
-  localEvidence={source,raw,origin:lab('evidenceOrigin').value,crewNeckContour};
+  localEvidence={source,raw,origin:lab('evidenceOrigin').value,crewNeckContour,
+    registeredAnatomy:lab('registeredAnatomy').checked};
   lab('returnStored').hidden=localOnly;
   lab('localEvidenceStatus').textContent='Local evidence selected. Run again to compare different profiles.';
   lab('exportStored').disabled=true;

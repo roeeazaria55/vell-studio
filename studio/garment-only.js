@@ -6,9 +6,20 @@ const FixedGarmentRig=(()=>{
   const width=1360,height=2048;
   const anatomyHeight=Math.ceil(320*height/542);
   const hands=new Path2D('M90 259 H125 V324 H90 Z M235 259 H271 V324 H235 Z');
-  const mattes=new WeakMap();
-  function anatomyFor(body){
-    if(mattes.has(body))return mattes.get(body);
+  const mattes=new WeakMap(),registeredMattes=new WeakMap();
+  // Coords are measured on the fixed male base scan. The inner borders exclude
+  // the old shirt with an explicit neck and arm separation; source alpha still
+  // supplies the exterior contour.
+  const registeredSkin=new Path2D(
+    'M0 0H1360V308H759 Q754 342 732 356 Q708 373 677 372 Q645 372 622 356 Q598 339 592 308 H0Z '+
+    'M325 569 Q425 613 503 609 C495 660 484 696 477 730 C468 790 454 849 436 900 '+
+    'C429 925 428 963 433 995 L480 1070 V1210 H320Z '+
+    'M1035 569 Q959 604 854 609 C864 660 875 695 881 731 C887 781 902 846 917 901 '+
+    'C924 928 924 966 913 1002 L880 1090 V1210 H1045Z'
+  );
+  function anatomyFor(body,registered){
+    const cache=registered?registeredMattes:mattes;
+    if(cache.has(body))return cache.get(body);
     const canvas=document.createElement('canvas');
     canvas.width=width;canvas.height=anatomyHeight;
     const ctx=canvas.getContext('2d',{willReadFrequently:true});
@@ -29,11 +40,18 @@ const FixedGarmentRig=(()=>{
       }
     }
     ctx.putImageData(frame,0,0);
-    mattes.set(body,canvas);
+    if(registered){
+      // A full-size mask is required for destination-in to clear the exterior.
+      const mask=document.createElement('canvas');mask.width=width;mask.height=anatomyHeight;
+      mask.getContext('2d').fill(registeredSkin);
+      ctx.globalCompositeOperation='destination-in';ctx.drawImage(mask,0,0);
+      mask.width=0;
+    }
+    cache.set(body,canvas);
     return canvas;
   }
-  function draw(ctx,body,pass){
-    const matte=anatomyFor(body),drawHeight=anatomyHeight*542/height;
+  function draw(ctx,body,pass,registered=false){
+    const matte=anatomyFor(body,registered&&pass!=='hands'),drawHeight=anatomyHeight*542/height;
     if(pass==='hands'){
       ctx.save();
       ctx.clip(hands);

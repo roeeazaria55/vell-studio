@@ -51,14 +51,15 @@ with sync_playwright() as playwright:
         result = page.evaluate("""async ({index,kind,contour})=>{
           const photo=await(await fetch('/assets/'+index)).blob();
           const results={};
-          for(const variant of ['existing','experimental']){
+          for(const variant of ['existing','experimental','refined']){
             let stage='fit';
             const started=performance.now();
             try {
-              const experimental=variant==='experimental';
-              const layer=await (kind==='top'?GarmentCompiler.fitFabric(photo,'tee',{crewNeckContour:experimental&&contour?contour:undefined}):
+              const experimental=variant!=='existing';
+              const layer=await (kind==='top'?GarmentCompiler.fitFabric(photo,'tee',{crewNeckContour:experimental&&contour?contour:undefined,edgeRefinement:variant==='refined'&&Boolean(contour)}):
                 GarmentCompiler.fitTrousers(photo,{stance:experimental}));
               const fitMs=performance.now()-started;
+              const layerData=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.readAsDataURL(layer.blob)});
               stage='composition';
               const renders={};
               const reference=await originalFace();
@@ -74,7 +75,7 @@ with sync_playwright() as playwright:
                 });
                 renders[preset]={measurement,framePass:passedFrameCheck(measurement),ms:performance.now()-start,image};
               }
-              results[variant]={fitMs,registration:layer.registration,anchors:layer.anchors,renders};
+              results[variant]={fitMs,registration:layer.registration,anchors:layer.anchors,layerData,renders};
             }catch(error){
               results[variant]={stage,code:error.fitCode||null,error:error.message,ms:performance.now()-started};
             }
@@ -82,6 +83,8 @@ with sync_playwright() as playwright:
           return results;
         }""", {"index": index, "kind": kind, "contour": contours.get(Path(file).name)})
         for variant, row in result.items():
+            if 'layerData' in row:
+                (args.output / f"{index}-{variant}-layer.png").write_bytes(base64.b64decode(row.pop('layerData')))
             for preset, frame in row.get("renders", {}).items():
                 output = f"{index}-{variant}-{preset}.png"
                 (args.output / output).write_bytes(base64.b64decode(frame.pop("image")))
@@ -92,4 +95,4 @@ with sync_playwright() as playwright:
 (args.output / "fitting-results.json").write_text(json.dumps(report, indent=2) + "\n")
 for row in report:
     print(row["asset"], [(variant, row[variant].get("code") or row[variant].get("stage") or "composed")
-                         for variant in ("existing", "experimental")])
+                         for variant in ("existing", "experimental", "refined")])

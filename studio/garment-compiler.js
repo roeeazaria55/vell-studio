@@ -235,7 +235,7 @@ const GarmentCompiler=(()=>{
 
   // The neckline and shoulder fall are measured separately from the printed torso.
   // This path accepts transparent fabric, with anatomy supplied by the local rig.
-  async function fitFabric(processed,profileId,{offsetX=0,offsetY=0,shoulderWidth=100,crewNeckContour}={}){
+  async function fitFabric(processed,profileId,{offsetX=0,offsetY=0,shoulderWidth=100,crewNeckContour,edgeRefinement=false}={}){
     const profile=profiles[profileId];
     if(!profile||profile.sleeve!=='short')throw Error('Garment-only fitting is calibrated for short sleeves.');
     if(!Number.isInteger(offsetX)||Math.abs(offsetX)>32||!Number.isInteger(offsetY)||Math.abs(offsetY)>32||
@@ -327,17 +327,23 @@ const GarmentCompiler=(()=>{
     }
 
     const cut=cuts.denim;
-    const targetNeck=(photoCollar?380:372)+offsetY,targetShoulder=494+offsetY,targetHem=Math.round(cut.y*height/542)+8;
+    const registeredAnatomy=Boolean(photoCollar&&edgeRefinement);
+    const targetNeck=(photoCollar&&!registeredAnatomy?380:372)+offsetY,targetShoulder=494+offsetY,targetHem=Math.round(cut.y*height/542)+8;
     const targetCenter=680+offsetX,torsoScale=(targetHem-targetShoulder)/(bottom+1-shoulderRow);
     const shoulderScale=(targetShoulder-targetNeck)/(shoulderRow-neckline);
     const sx=595/span*shoulderWidth/100;
-    if([shoulderScale,torsoScale].some(ratio=>sx/ratio<.60||sx/ratio>1.72))
+    const nativeStart=targetNeck-(neckline-top)*shoulderScale;
+    const start=registeredAnatomy?Math.max(312,nativeStart):nativeStart;
+    const collarScale=(targetNeck-start)/(neckline-top);
+    if([collarScale,shoulderScale,torsoScale].some(ratio=>sx/ratio<.60||sx/ratio>1.72))
       rejectFit('stretch-limit','Quality check failed: the required stretch exceeds the fitting limit.');
     const output=surface(),out=output.getContext('2d');
-    const start=targetNeck-(neckline-top)*shoulderScale;
     if(start<312)rejectFit('face-occlusion','Quality check failed: the garment would cover the protected face.');
     const x=targetCenter-center*sx;
-    out.drawImage(raster,0,top,w,shoulderRow-top,x,start,w*sx,targetShoulder-start);
+    if(registeredAnatomy){
+      out.drawImage(raster,0,top,w,neckline-top,x,start,w*sx,targetNeck-start);
+      out.drawImage(raster,0,neckline,w,shoulderRow-neckline,x,targetNeck,w*sx,targetShoulder-targetNeck);
+    }else out.drawImage(raster,0,top,w,shoulderRow-top,x,start,w*sx,targetShoulder-start);
     out.drawImage(raster,0,shoulderRow,w,bottom+1-shoulderRow,x,targetShoulder,w*sx,targetHem-targetShoulder);
     raster.width=0;
     const torso=out.getImageData(552,480,256,440).data;
@@ -350,10 +356,10 @@ const GarmentCompiler=(()=>{
     }
     let blob;
     try{blob=await png(output)}finally{output.width=0}
-    return {processed,blob,cut,kind:profile.kind,characterId:'male',rig,quality:photoCollar?'experimental':'passed',garmentOnly:true,upperPlate:false,
+    return {processed,blob,cut,kind:profile.kind,characterId:'male',rig,quality:photoCollar?'experimental':'passed',garmentOnly:true,upperPlate:false,registeredAnatomy,
       anchors:{neck:[targetCenter,targetNeck],leftShoulder:[Math.round(x+shoulder.left*sx),targetShoulder],
         rightShoulder:[Math.round(x+shoulder.right*sx),targetShoulder],waist:[targetCenter,targetHem]},
-      registration:{profile:profile.name,fitMethod:photoCollar?'experimental-crew-neck-v1':'fabric-v1',sourceBounds:[left,top,right,bottom],neckline,
+      registration:{profile:profile.name,fitMethod:registeredAnatomy?'experimental-crew-neck-matte-v2':photoCollar?'experimental-crew-neck-v1':'fabric-v1',sourceBounds:[left,top,right,bottom],neckline,
         ...(photoCollar?{photoCollar}:{}),
         shoulderRow,offsetX,offsetY,shoulderWidth,scale:[sx,shoulderScale,torsoScale]}};
   }
@@ -443,31 +449,76 @@ const GarmentCompiler=(()=>{
     const shoeCenters=[148,207].map(x=>x*width/360);
     const maxLegWidth=Math.max(...[...knees,...ankles].map(leg=>leg.width));
     const legScale=stance?Math.min(sx,(shoeCenters[1]-shoeCenters[0]-20)/maxLegWidth):sx;
-    const horizontal=stance?[(sx+legScale)/2,legScale,legScale]:[sx,sx,sx];
     const measure=positions=>positions.slice(1).map((y,i)=>(y-positions[i])/(yAnchors[i+1]-yAnchors[i]));
-    const withinStretch=scales=>scales.every((sy,i)=>horizontal[i]/sy>=.55&&horizontal[i]/sy<=1.8);
+    const withinStretch=ratio=>ratio>=.55&&ratio<=1.8;
+    const ease=t=>t*t*(3-2*t);
+    const hipScale=t=>sx+(legScale-sx)*ease(t);
+    let seamSlopes;
+    function smoothStance(positions){
+      const lengths=yAnchors.slice(1).map((y,i)=>y-yAnchors[i]),average=measure(positions);
+      const tangent=i=>{
+        const left=lengths[i-1],right=lengths[i],a=left+2*right,b=2*left+right;
+        return (a+b)/(a/average[i-1]+b/average[i]);
+      };
+      const slopes=[average[0],tangent(1),tangent(2),average[2]];
+      for(let i=0;i<lengths.length;i++){
+        const start=slopes[i],end=slopes[i+1],mean=average[i];
+        // Check the local derivative across the span, including both joins.
+        // Mean scale alone can hide a localized pinch caused by smoothing.
+        for(let sample=0;sample<=32;sample++){
+          const t=sample/32;
+          const vertical=start+t*(6*mean-4*start-2*end+t*(3*start+3*end-6*mean));
+          if(!withinStretch((i===0?hipScale(t):legScale)/vertical))return null;
+        }
+      }
+      return slopes;
+    }
     if(stance){
       // Keep crotch and knees inside anatomical bands, then select the fit
-      // closest to the existing rig anchors that satisfies all stretch limits.
+      // closest to the existing rig anchors with continuous, bounded stretching.
       let best=Infinity;
       for(let hip=276;hip<=322;hip++){
         for(let kneeY=384;kneeY<=408;kneeY++){
           const candidate=[belt,hip,kneeY,hem].map(fitY);
           const distance=(hip-fork)**2+(kneeY-396)**2;
-          if(distance>=best||!withinStretch(measure(candidate)))continue;
-          fittedY=candidate;best=distance;
+          if(distance>=best)continue;
+          const slopes=smoothStance(candidate);
+          if(!slopes)continue;
+          fittedY=candidate;seamSlopes=slopes;best=distance;
         }
       }
     }
     const scales=measure(fittedY);
+    // Blend only the change in vertical scale near each registration joint.
+    // The transition matches both adjacent lines and stays between their slopes.
+    const mapRow=(row,segment)=>{
+      if(stance){
+        for(const joint of [1,2]){
+          const sourceY=yAnchors[joint];
+          const radius=Math.min(12,(sourceY-yAnchors[joint-1])/6,(yAnchors[joint+1]-sourceY)/6);
+          const t=row-(sourceY-radius);
+          if(t>=0&&t<=2*radius){
+            const before=scales[joint-1],after=scales[joint];
+            return fittedY[joint]-radius*before+before*t+(after-before)*t*t/(4*radius);
+          }
+        }
+      }
+      return fittedY[segment]+(row-yAnchors[segment])*scales[segment];
+    };
     const offset=pair=>pair.map((leg,i)=>shoeCenters[i]-(targetCenter+(leg.x-center)*legScale));
     const legOffset=offset(ankles),kneeOffset=offset(knees);
     const shear=Math.max(...kneeOffset.map((value,i)=>Math.max(
       Math.abs(value)/(fittedY[2]-fittedY[1]),Math.abs(legOffset[i]-value)/(fittedY[3]-fittedY[2])
     )));
-    if((stance?(background!=='source alpha'||shear>.85||legScale/sx<.58):Math.max(...legOffset.map(Math.abs))>62)||
-      !withinStretch(scales))
+    if(stance?(background!=='source alpha'||shear>.85||legScale/sx<.58||!seamSlopes):
+      Math.max(...legOffset.map(Math.abs))>62||!scales.every(sy=>withinStretch(sx/sy)))
       rejectFit('stance-stretch','This silhouette would need too much stretching or falls outside the shoe positions.');
+    function projectStance(row,segment){
+      const length=yAnchors[segment+1]-yAnchors[segment],t=(row-yAnchors[segment])/length;
+      const y=fittedY[segment],delta=fittedY[segment+1]-y;
+      const entry=seamSlopes[segment]*length,exit=seamSlopes[segment+1]*length;
+      return Math.round(y+t*(entry+t*(3*delta-2*entry-exit+t*(entry+exit-2*delta))));
+    }
 
     for(let i=0;i<map.length;i++){
       if(map[i]===3)continue;
@@ -480,11 +531,9 @@ const GarmentCompiler=(()=>{
     const x=targetCenter-center*sx;
     if(stance){
       for(let row=top;row<split;row++){
-        const t=(row-top)/(split-top),blend=t*t*(3-2*t);
-        const hipScale=sx+(legScale-sx)*blend;
-        const y=Math.round(fittedY[0]+(row-top)*scales[0]);
-        const next=Math.round(fittedY[0]+(row+1-top)*scales[0]);
-        if(next>y)out.drawImage(raster,0,row,w,1,targetCenter-center*hipScale,y,w*hipScale,next-y);
+        const factor=hipScale((row-top)/(split-top));
+        const y=projectStance(row,0),next=projectStance(row+1,0);
+        if(next>y)out.drawImage(raster,0,row,w,1,targetCenter-center*factor,y,w*factor,next-y);
       }
     }else out.drawImage(raster,0,top,w,split-top,x,fittedY[0],w*sx,fittedY[1]-fittedY[0]);
     // Each lower leg moves gradually toward its own shoe. Preserve the original
@@ -493,8 +542,8 @@ const GarmentCompiler=(()=>{
     for(let segment=1;segment<scales.length;segment++){
       const start=yAnchors[segment],end=yAnchors[segment+1],sy=scales[segment];
       for(let row=start;row<end;row++){
-        const y=Math.round(fittedY[segment]+(row-start)*sy);
-        const next=Math.round(fittedY[segment]+(row+1-start)*sy);
+        const y=stance?projectStance(row,segment):Math.round(fittedY[segment]+(row-start)*sy);
+        const next=stance?projectStance(row+1,segment):Math.round(fittedY[segment]+(row+1-start)*sy);
         if(next===y)continue;
         if(stance){
           const t=Math.min(1,(row-start)/(Math.min(ankle,end)-start));
@@ -519,7 +568,7 @@ const GarmentCompiler=(()=>{
     return {blob,processed:photo,cut:target,kind:'trousers',characterId:'male',rig,quality:stance?'benchmark-only':'passed',
       anchors:{waist:[center,top],knees:sourceLeg(knees,knee),ankles:sourceLeg(ankles,ankle)},
       occlusion:{hips:true,legs:true,shoes:'denim'},
-      registration:{fitMethod:stance?'trousers-stance-lab-v1':'trousers-v1',background,sourceBounds:[left,top,right,bottom],split,largestInteriorGap:gap,scales:[sx,...scales],legOffset,...(stance?{legScale,kneeOffset,shear,fittedY}:{})}};
+      registration:{fitMethod:stance?'trousers-stance-lab-v2':'trousers-v1',background,sourceBounds:[left,top,right,bottom],split,largestInteriorGap:gap,scales:[sx,...scales],legOffset,...(stance?{legScale,kneeOffset,shear,fittedY,seamSlopes}:{})}};
   }
 
   async function stageExperiment(source,profile){
@@ -605,7 +654,9 @@ const GarmentCompiler=(()=>{
     return pending;
   }
   async function compose(layer,bottom,personal){
-    const target=layer?.cut||cuts.denim,lower=personal?.cut||cuts[bottom];
+    const target=layer?.cut||cuts.denim,rawLower=personal?.cut||cuts[bottom];
+    const registered=layer?.registeredAnatomy===true&&layer.quality==='experimental';
+    const lower=registered&&rawLower&&!personal?{...rawLower,y:rawLower.y+4}:rawLower;
     if(!lower||layer&&layer.rig!==rig||personal&&(personal.rig!==rig||personal.kind!=='trousers'))
       throw Error('This garment frame is incompatible');
     const decodeStart=performance.now();
@@ -634,7 +685,8 @@ const GarmentCompiler=(()=>{
       }else{
         ctx.save();
         ctx.beginPath();
-        ctx.moveTo(target.left,target.y-2);ctx.lineTo(target.right,target.y-2);
+        const waist=registered?target.y:target.y-2;
+        ctx.moveTo(target.left,waist);ctx.lineTo(target.right,waist);
         ctx.lineTo(target.right+4,target.hand);ctx.lineTo(360,target.hand);
         ctx.lineTo(360,542);ctx.lineTo(0,542);ctx.lineTo(0,target.hand);
         ctx.lineTo(target.left-4,target.hand);ctx.closePath();ctx.clip();
@@ -656,7 +708,7 @@ const GarmentCompiler=(()=>{
 
       ctx.save();
       ctx.clip(upperPath(target));
-      if(layer?.garmentOnly)FixedGarmentRig.draw(ctx,body,'anatomy');
+      if(layer?.garmentOnly)FixedGarmentRig.draw(ctx,body,'anatomy',registered);
       else if(!layer?.upperPlate){
         ctx.drawImage(layer?body:top,0,0,360,542);
       }
