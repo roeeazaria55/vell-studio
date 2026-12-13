@@ -543,7 +543,7 @@ const Wardrobe=(()=>{
       scanDraft={id,source,kind,name:byId('garmentName').value.trim()||GarmentCompiler.profiles[previous.profile].name};
       byId('garmentKind').value=kind;
       message('Processing · waiting for the provider…');
-      try{await checked(await scanRequest('dispatch',id,JSON.stringify({confirmation:'I approve one paid image edit',ceilingCents:pricing.ceiling,model:pricing.model})))}
+      try{await checked(await scanRequest('dispatch',id,JSON.stringify({architecture:proof.architecture,fingerprint:proof.fingerprint,confirmation:'I approve one paid image edit',ceilingCents:pricing.ceiling,model:pricing.model})))}
       catch(error){const state=await scanStatus(id).catch(()=>null);if(!state?.rawReady){if(!state?.reserved)throw error;return}}
       if((await scanStatus(id)).rawReady)await reviewScanResult(await (await checked(await scanRequest('result',id))).blob());
     }catch(error){message(error.message)}
@@ -566,11 +566,12 @@ const Wardrobe=(()=>{
         if(!confirm('Activate the owner trial for up to three garments with a $'+(budget/100).toFixed(2)+' USD total reservation?'))return;
         await checked(await scanRequest('activate','',JSON.stringify({confirmation:'I approve the first garment trial',budgetCents:budget})));
       }
+      const proof=await (await checked(await scanRequest('preflight',id))).json();
       const ceiling=pricing.ceiling;
       if(!confirm('Approve '+pricing.model+' (estimated $'+(pricing.estimateCents/100).toFixed(2)+' USD) with a $'+(ceiling/100).toFixed(2)+' USD reservation?'))return;
       message('Processing · waiting for the provider…');
       try{
-        await checked(await scanRequest('dispatch',id,JSON.stringify({confirmation:'I approve one paid image edit',ceilingCents:ceiling,model:pricing.model})));
+        await checked(await scanRequest('dispatch',id,JSON.stringify({architecture:proof.architecture,fingerprint:proof.fingerprint,confirmation:'I approve one paid image edit',ceilingCents:ceiling,model:pricing.model})));
       }catch(error){
         const current=await scanStatus(id).catch(()=>null);
         if(!current?.rawReady){if(!current?.reserved)throw error;return;}

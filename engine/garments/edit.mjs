@@ -395,7 +395,7 @@ export async function qualityExperiment(request,env,owner,texture){
       for(const [index,file] of files.entries()){
         if(!(file instanceof File)||file.name!==original[index].name||file.type!==original[index].type||file.size!==original[index].size||!await photoBytes(file))throw Error("Multipart image validation failed");
       }
-      return json(200,{validated:true,dispatched:false,fingerprint,architecture,version,dryRunOnly:direct,contentType,images:files.map(file=>({name:file.name,type:file.type,size:file.size})),fields});
+      return json(200,{validated:true,dispatched:false,fingerprint,architecture,version,dryRunOnly:architecture!=="legacy",contentType,images:files.map(file=>({name:file.name,type:file.type,size:file.size})),fields});
     }catch(error){return json(422,{error:safeTransportError(error,env)})}
   }
   if(request.method==="POST"&&action==="prepare-retry"){
@@ -481,7 +481,7 @@ export async function qualityExperiment(request,env,owner,texture){
   let payload;
   try{payload=await buildExperimentMultipart(env,row,sourceKey,texture,approval.architecture)}
   catch(error){return json(422,{error:safeTransportError(error,env)})}
-  if(payload.direct)return json(423,{error:"DirectFit is preflight only"});
+  if(payload.architecture!=="legacy")return json(423,{error:"Experimental contracts are preflight only"});
   if(payload.fingerprint!==approval.fingerprint)return json(409,{error:"Repeat preflight for this request"});
   const {body,fields}=payload;
   try{
