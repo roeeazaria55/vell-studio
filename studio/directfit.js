@@ -11,10 +11,14 @@ const DirectFit=(()=>{
   const cache=new Map();
   // Exclude the original trousers alongside the fingertips on this rig only.
   const anatomy=new Path2D('M0 0H1360V950H0Z M320 950H444L463 1040V1210H320Z M914 950H1045V1210H877L881 1010Z');
-  function drawAnatomy(ctx,body,handsOnly){
+  // Native-alpha separation follows the narrow gap between fingertips
+  // and trouser pockets on the fixed rig.
+  const jerseyHands=new Path2D('M320 950H430L426 999L450 1020L464 1060V1130H458V1210H320Z M1045 950H922L916 995L900 1010L881 1060L879 1118L885 1140V1210H1045Z');
+  const jerseyLower=new Path2D('M0 0H1360V945H900V1010L881 1060L879 1118L906 1140V1210H1360V2048H0V1210H458V1130H464V1060L450 1020V945H0Z');
+  function drawAnatomy(ctx,body,handsOnly,folded=false){
     ctx.save();
-    ctx.clip(FixedGarmentRig.registeredSkin);
-    ctx.clip(anatomy);
+    if(!(folded&&handsOnly))ctx.clip(FixedGarmentRig.registeredSkin);
+    ctx.clip(folded&&handsOnly?jerseyHands:anatomy);
     if(handsOnly)ctx.drawImage(body,0,950,W,270,0,950,W,270);
     else ctx.drawImage(body,0,0,W,950,0,0,W,950);
     ctx.restore();
@@ -36,6 +40,7 @@ const DirectFit=(()=>{
   const png=ctx=>new Promise((resolve,reject)=>ctx.canvas.toBlob(b=>b?resolve(b):reject(Error('PNG encoding failed'))));
   async function register(raw,kind,fabric,profile=kind){
     if(!['shirt','trousers'].includes(kind)||raw.size>32*1024*1024)throw Error('Unsupported input');
+    let folded=false;
     const trace=['raw_received'],ctx=surface(),bitmap=await createImageBitmap(raw);
     const {width,height}=bitmap,scale=H/height;
     try{
@@ -59,6 +64,7 @@ const DirectFit=(()=>{
     if(kind==='shirt'&&width===1024&&height===1536){
       const selected=({shirt:'tee',long:'hoodie'})[profile]||profile;
       const fitted=await GarmentCompiler.fitFabric(fabric?await png(ctx):raw,selected);
+      folded=Boolean(fitted.registration.backBand);
       const aligned=await createImageBitmap(fitted.blob);
       try{ctx.globalCompositeOperation='copy';ctx.drawImage(aligned,0,0)}
       finally{aligned.close();ctx.globalCompositeOperation='source-over'}
@@ -78,7 +84,7 @@ const DirectFit=(()=>{
     const anchors=shirt?[[500,410],[860,410],[680,760]]:[[550,1040],[810,1040],[550,1590],[810,1590]];
     if(invalid||count<100000||anchors.some(([x,y])=>!opaque(x,y)))throw Error('Coverage or protected anatomy failed. Supply isolated fabric alpha.');
     trace.push('technical_validation_passed','visual_review_pending');
-    return {rig,kind,contract,garmentOnly:true,ctx,opaque,trace,quality:trace.at(-1),anchors,scale,blob:await png(ctx)};
+    return {rig,kind,contract,folded,garmentOnly:true,ctx,opaque,trace,quality:trace.at(-1),anchors,scale,blob:await png(ctx)};
   }
   async function compose(top,bottom,mode='untucked'){
     const personal=typeof bottom!=='string';
@@ -102,6 +108,7 @@ const DirectFit=(()=>{
       for(let x=460;x<=895;x++)ctx.lineTo(x,boundary(bottom,x)-2);
       ctx.lineTo(907,1210);ctx.lineTo(W,1210);ctx.lineTo(W,H);
       ctx.lineTo(0,H);ctx.lineTo(0,1210);ctx.lineTo(448,1210);ctx.clip();
+      if(top.folded)ctx.clip(jerseyLower);
       ctx.drawImage(await catalog(bottom),0,0);
       ctx.restore();
     }
@@ -112,8 +119,12 @@ const DirectFit=(()=>{
     ctx.restore();
     drawAnatomy(ctx,body,false);
     ctx.drawImage(top.ctx.canvas,0,0);
-    drawAnatomy(ctx,body,true);
+    drawAnatomy(ctx,body,true,top.folded);
     return png(ctx);
   }
-  return {register,compose,catalog,rig};
+  async function composeRegistered(layer,bottom){
+    const top=await register(layer.blob,'shirt',null,'jersey');
+    return compose({...top,folded:true},bottom);
+  }
+  return {register,compose,composeRegistered,catalog,rig};
 })();

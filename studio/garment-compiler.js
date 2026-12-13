@@ -567,6 +567,8 @@ const GarmentCompiler=(()=>{
     return pending;
   }
   async function compose(layer,bottom,personal){
+    if(!personal&&layer?.garmentOnly&&layer.registration?.backBand&&layer.rig===rig)
+      return DirectFit.composeRegistered(layer,bottom);
     const target=layer?.cut||cuts.denim,rawLower=personal?.cut||cuts[bottom];
     const registered=layer?.registeredAnatomy===true&&layer.quality==='experimental';
     const lower=registered&&rawLower&&!personal?{...rawLower,y:rawLower.y+4}:rawLower;
