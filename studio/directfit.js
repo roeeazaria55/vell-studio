@@ -10,13 +10,13 @@ const DirectFit=(()=>{
   }
   const cache=new Map();
   // Exclude the original trousers alongside the fingertips on this rig only.
-  const anatomy=new Path2D('M0 0H1360V950H0Z M320 950H444L463 1040V1210H320Z M914 950H1045V1210H877V1060Z');
+  const anatomy=new Path2D('M0 0H1360V950H0Z M320 950H444L463 1040V1210H320Z M914 950H1045V1210H877L881 1010Z');
   function drawAnatomy(ctx,body,handsOnly){
     ctx.save();
     ctx.clip(FixedGarmentRig.registeredSkin);
     ctx.clip(anatomy);
     if(handsOnly)ctx.drawImage(body,0,950,W,270,0,950,W,270);
-    else ctx.drawImage(body,0,0);
+    else ctx.drawImage(body,0,0,W,950,0,0,W,950);
     ctx.restore();
   }
   function surface(){

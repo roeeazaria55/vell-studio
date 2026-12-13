@@ -4,7 +4,7 @@ if(new URLSearchParams(location.search).get('directfit')==='1'){
   lab('directfit').hidden=false;
   const gallery=lab('dfGallery'),status=lab('dfStatus'),save=lab('dfExport');
   const urls=[];
-  let pair={};
+  const pair={},review=lab('dfReview'),checks=[...review.querySelectorAll('[type=checkbox]')];
   function show(label,blob){
     const box=document.createElement('figure'),img=new Image();
     box.textContent=label;
@@ -30,11 +30,15 @@ if(new URLSearchParams(location.search).get('directfit')==='1'){
   lab('dfReplay').onclick=async()=>{
     lab('dfReplay').disabled=true;
     save.disabled=true;save.onclick=null;
+    review.disabled=true;
+    for(const check of checks)check.checked=false;
+    lab('dfReason').value='';
     gallery.replaceChildren();
     for(const url of urls.splice(0))URL.revokeObjectURL(url);
     status.textContent='Processing locally…';
     const start=performance.now(),entries=[],kind=lab('dfKind').value;
     const report={engine:'directfit-1',rig:DirectFit.rig,category:kind,providerCalls:0,quality:'rejected',failures:{}};
+    delete pair[kind];
     function add(name,blob){
       if(blob){addImage(entries,name,blob);show(name,blob)}
     }
@@ -58,12 +62,14 @@ if(new URLSearchParams(location.search).get('directfit')==='1'){
       add('registered-layer',layer.blob);add('alpha-mask',await alphaMask(layer.blob));
       Object.assign(report,{assetId:await QualityBundle.digest(await layer.blob.arrayBuffer()),anchors:layer.anchors,
         occlusion:{mode:'untucked',hands:'foreground'},trace:layer.trace,quality:layer.quality,scale:layer.scale});
-      pair[kind]=layer;
+      pair[kind]={...layer,assetId:report.assetId};
+      report.compositions=[];
       let first=true;
       for(const key of [...(kind==='shirt'?Object.keys(GarmentCompiler.bottoms):[]),...(pair.shirt&&pair.trousers?['personal']:[])]){
         try{
           const result=await DirectFit.compose(pair.shirt,key==='personal'?pair.trousers:key);
           add('direct-'+key,result);
+          report.compositions.push({shirt:pair.shirt.assetId,trousers:key==='personal'?pair.trousers.assetId:key});
           if(first){first=false;await crops(result,entries)}
         }catch(e){report.failures[key]=e.message}
       }
@@ -71,6 +77,22 @@ if(new URLSearchParams(location.search).get('directfit')==='1'){
     finally{
       report.localMs=Math.round(performance.now()-start);
       status.textContent=JSON.stringify(report,null,2);
+      review.disabled=report.quality!=='visual_review_pending';
+      lab('dfApprove').disabled=!report.sourceHash||!report.compositions?.length;
+      function decide(accepted){
+        const reason=lab('dfReason').value.trim();
+        if(accepted&&(!checks.every(check=>check.checked)||reason)){
+          status.textContent='Check all criteria and clear the failure category before approval.';return;
+        }
+        if(!accepted&&!reason){status.textContent='Enter the failure category.';return}
+        report.quality=accepted?'approved':'rejected';
+        report.trace.push(report.quality);
+        if(!accepted){report.failures.visual=reason;delete pair[kind]}
+        review.disabled=true;
+        status.textContent=JSON.stringify(report,null,2);
+      }
+      lab('dfApprove').onclick=()=>decide(true);
+      lab('dfReject').onclick=()=>decide(false);
       save.disabled=!report.outputHash;
       save.onclick=async()=>{
         try{download(await QualityBundle.prepare(entries,report),'vell-directfit.zip')}

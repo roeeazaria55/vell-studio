@@ -17,3 +17,19 @@ test("rig first, content-addressed requests and separate masked pilot",async()=>
   await assert.rejects(build("direct-a","hoodie"));
   await assert.rejects(build("unknown"));
 });
+
+test("dry-run fingerprint cannot be spent as legacy approval",async()=>{
+  const {qualityExperiment}=await import("./edit.mjs");
+  const id="b".repeat(64),url="https://engine.example/api/garments/experiment?id="+id+"&action=";
+  const fixture={OPENAI_API_KEY:"test",BUCKET:{get:()=>env.BUCKET.get("denim")},
+    DB:{prepare:sql=>({bind:()=>({first:()=>sql.includes("approved_ms")?{approved_ms:1}:{id,profile:"tee",mime:"image/webp"}})})}};
+  const run=request=>qualityExperiment(request,fixture,"owner",texture);
+  const proof=await (await run(new Request(url+"preflight&architecture=direct-b"))).json();
+  assert.equal(proof.dryRunOnly,true);
+  assert.equal(proof.fingerprint,(await build("direct-b")).fingerprint);
+  for(const [architecture,status] of [["direct-b",423],["legacy",409]]){
+    const request=new Request(url+"dispatch",{method:"POST",headers:{Origin:"https://engine.example"},
+      body:JSON.stringify({confirmation:"I approve one paid image edit",ceilingCents:50,model:proof.fields.model,architecture,fingerprint:proof.fingerprint})});
+    assert.equal((await run(request)).status,status);
+  }
+});

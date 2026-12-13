@@ -386,11 +386,12 @@ export async function qualityExperiment(request,env,owner,texture){
   const key=prefix(id),sourceKey=prefix(original.id)+"original";
   if(request.method==="GET"&&action==="preflight"){
     try{
-      const {body,fields,fingerprint,architecture,version,direct}=await buildExperimentMultipart(env,row,sourceKey,texture,url.searchParams.get("architecture")??"legacy");
+      const {body,fields,fingerprint,architecture,version}=await buildExperimentMultipart(env,row,sourceKey,texture,url.searchParams.get("architecture")??"legacy");
       const envelope=new Request("https://api.openai.com/v1/images/edits",{method:"POST",body});
       const contentType=envelope.headers.get("content-type");
       if(!/^multipart\/form-data; boundary=/.test(contentType))throw Error("Missing multipart boundary");
       const decoded=await envelope.formData(),files=decoded.getAll("image[]"),original=body.getAll("image[]");
+      if(architecture==="direct-b"&&(!(decoded.get("mask") instanceof File)||await requestDigest(await decoded.get("mask").arrayBuffer())!==await requestDigest(await body.get("mask").arrayBuffer())))throw Error("Mask validation failed");
       if(files.length!==2||Object.entries(fields).some(([name,value])=>decoded.get(name)!==value))throw Error("Multipart validation failed");
       for(const [index,file] of files.entries()){
         if(!(file instanceof File)||file.name!==original[index].name||file.type!==original[index].type||file.size!==original[index].size||!await photoBytes(file))throw Error("Multipart image validation failed");

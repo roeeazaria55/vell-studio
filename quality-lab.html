@@ -22,6 +22,16 @@
     <label>Layer <select id="dfKind"><option>shirt</option><option>trousers</option></select></label>
     <button id="dfReplay">Compare locally</button>
     <button id="dfExport" disabled>Export comparison</button>
+    <fieldset id="dfReview" disabled>
+      <legend>Local visual review · export only</legend>
+      <label><input type="checkbox"> Cut, color, texture, folds and seams match source</label>
+      <label><input type="checkbox"> Logos, prints and lettering match</label>
+      <label><input type="checkbox"> Neck, shoulders, sleeves, hands and waist are intact</label>
+      <label><input type="checkbox"> No gaps, old clothing, background, packaging or tags</label>
+      <label>Failure category <input id="dfReason" maxlength="160"></label>
+      <button id="dfApprove">Approve layer locally</button>
+      <button id="dfReject">Reject layer</button>
+    </fieldset>
     <pre id="dfStatus" role="status"></pre>
     <div id="dfGallery" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))"></div>
   </details>
