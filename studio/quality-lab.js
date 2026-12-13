@@ -555,15 +555,26 @@ lab('franceCheck').onclick=async()=>{
     if(photo.src)URL.revokeObjectURL(photo.src);
     photo.src=URL.createObjectURL(source);await photo.decode();photo.hidden=false;
     status.textContent=(proof.quota.remaining?'Verify the original before staging.':'Quota exhausted · read only.')+'\n'+JSON.stringify(proof,null,2);
-    stage.hidden=!proof.quota.remaining;
+    if(proof.extraFranceSlot){
+      status.textContent='France · one additional approved edit · $0.50 reservation · no retry.\n'+JSON.stringify(proof,null,2);
+      stage.textContent='Run approved France edit once';
+    }else stage.textContent='Confirm France original & stage only';
+    stage.hidden=!proof.extraFranceSlot&&!proof.quota.remaining;
     stage.onclick=async()=>{
       stage.disabled=true;
       try{
         const id=await GarmentCompiler.stageExperiment(source,'jersey');
-        await listCases();lab('caseSelect').value=id;lab('caseSelect').dispatchEvent(new Event('change'));
         const check=await (await experiment('preflight',id)).json();
         if(check.fingerprint!==proof.fingerprint)throw Error('Unexpected staged payload');
-        status.textContent='Source staged. No edit sent.';
+        if(proof.extraFranceSlot){
+          stage.hidden=true;
+          status.textContent='France · waiting for R2 storage. Do not resubmit.';
+          await experiment('dispatch',id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+            architecture:check.architecture,fingerprint:check.fingerprint,confirmation:'I approve one paid image edit',ceilingCents:50,model:proof.fields.model
+          })});
+          status.textContent='Raw PNG stored. Visual review required.';
+        }else status.textContent='Source staged. No edit sent.';
+        await listCases();lab('caseSelect').value=id;lab('caseSelect').dispatchEvent(new Event('change'));
       }catch(error){status.textContent=error.message}
       finally{stage.disabled=false}
     };

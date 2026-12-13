@@ -331,6 +331,10 @@ export async function qualityExperiment(request,env,owner,texture){
     const used=await query("SELECT COUNT(*) AS total, COALESCE(SUM(first_trial),0) AS trial FROM quality_experiment WHERE reserved IS NOT NULL").first();
     return {used:used.trial,remaining:Math.max(0,Math.min(3-used.trial,5-used.total))};
   };
+  // Separate owner authorization. No general trial slots are reopened.
+  const franceGrant=env.VELL_FRANCE_GRANT;
+  const approvedFrance=(hash,fingerprint)=>franceGrant?.source===hash&&
+    franceGrant?.fingerprint===fingerprint&&franceGrant?.cents===50;
   // Pin the original upload, never the generated France reference or the newest scan.
   async function franceSource(){
     const record=await query("SELECT input_digest,result_key FROM garment_trial_calls WHERE id=2 AND user_id=? AND operation='compiler' AND state='completed'",owner).first();
@@ -348,7 +352,8 @@ export async function qualityExperiment(request,env,owner,texture){
       const {bytes,hash,mime}=await franceSource();
       if(url.searchParams.get("source")===hash)return new Response(bytes,{headers:{"Content-Type":mime,"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
       const {fields,images,version,architecture,fingerprint}=await garmentRequest("jersey",texture("/studio/assets/male/base.webp"),bytes,mime);
-      return json(200,{profile:"jersey",validated:true,dispatched:false,dryRunOnly:true,sourceHash:hash,fields,images,version,architecture,fingerprint,quota:await quota()});
+      const extra=approvedFrance(hash,fingerprint)&&!await query("SELECT id FROM quality_experiment WHERE id=? AND reserved IS NOT NULL",hash).first();
+      return json(200,{extraFranceSlot:extra,profile:"jersey",validated:true,dispatched:false,dryRunOnly:true,sourceHash:hash,fields,images,version,architecture,fingerprint,quota:await quota()});
     }catch{return json(422,{error:"Cannot verify the original France upload. No edit sent."})}
   }
   if(request.method==="GET"&&action==="status"&&!id){
@@ -494,7 +499,8 @@ export async function qualityExperiment(request,env,owner,texture){
   const approval=await request.json();
   if(approval?.confirmation!==experimentConfirmation||approval.ceilingCents!==pricing.ceiling||approval.model!==MODEL||retiredModel(MODEL))
     return json(400,{error:"Explicit approval of the current case ceiling is required"});
-  if(!(await quota()).remaining)return json(423,{error:"Trial quota exhausted. No request sent."});
+  const extra=row.profile==="jersey"&&approvedFrance(id,approval.fingerprint)&&pricing.ceiling===50;
+  if(!extra&&!(await quota()).remaining)return json(423,{error:"Trial quota exhausted. No request sent."});
   if(row.profile==="jersey"){
     if(row.retry_of||row.reserved)return json(409,{error:"No repeat France edit"});
     try{
@@ -519,7 +525,11 @@ export async function qualityExperiment(request,env,owner,texture){
   }catch{return json(503,{error:"Model availability could not be verified. No trial call was reserved."});}
   const started=Date.now();
   // Reserve before the network call. A failed or ambiguous dispatch consumes the reservation.
-  const reserved=await query(`UPDATE OR IGNORE quality_experiment SET reserved=?,ceiling_cents=?,model=?,prompt=?,first_trial=1
+  const reserved=extra?await query(`UPDATE quality_experiment SET reserved=?,ceiling_cents=50,model=?,prompt=?,first_trial=0,dispatch_json=?
+    WHERE owner=? AND id=? AND profile='jersey' AND retry_of IS NULL AND reserved IS NULL AND completed IS NULL
+    AND NOT EXISTS(SELECT 1 FROM quality_experiment WHERE id=? AND reserved IS NOT NULL)
+    RETURNING id`,started,MODEL,fields.prompt,JSON.stringify({phase:"reserved",fingerprint:payload.fingerprint}),owner,id,id).first():
+    await query(`UPDATE OR IGNORE quality_experiment SET reserved=?,ceiling_cents=?,model=?,prompt=?,first_trial=1
     WHERE owner=? AND id=? AND reserved IS NULL AND
     (SELECT COUNT(*) FROM quality_experiment WHERE reserved IS NOT NULL)<5 AND
     (SELECT COUNT(*) FROM quality_experiment WHERE first_trial=1 AND reserved IS NOT NULL)<3 AND

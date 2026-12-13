@@ -90,3 +90,27 @@ test("France checks the stored original only and respects exhausted trial before
   assert.equal((await run("france-preflight")).status,422);
   assert.equal(mock.mock.callCount(),0);
 });
+
+test("France grant is bound to the payload and spent once even in a race",async t=>{
+  const {qualityExperiment}=await import("./edit.mjs");
+  const {DatabaseSync}=await import("node:sqlite");
+  const db=new DatabaseSync(":memory:");
+  const proof=await build(undefined,"jersey"),id=proof.images[1][2];
+  db.exec("CREATE TABLE quality_experiment(owner,id,profile,mime,retry_of,reserved,completed,model,prompt,first_trial,dispatch_json,ceiling_cents,provider_id,usage_json,failure);CREATE TABLE first_garment_trial(owner,budget_cents,approved_ms);INSERT INTO first_garment_trial VALUES('owner',150,1);CREATE TABLE garment_trial_calls(id,user_id,operation,state,input_digest,result_key);INSERT INTO garment_trial_calls VALUES(2,'owner','compiler','completed','src','old')");
+  db.prepare("INSERT INTO quality_experiment(owner,id,profile,mime) VALUES('owner',?,'jersey','image/webp')").run(id);
+  let edits=0,stored=0;
+  const fixture={OPENAI_API_KEY:"mock",VELL_FRANCE_GRANT:{source:id,fingerprint:proof.fingerprint,cents:50},
+    DB:{prepare:sql=>({bind:(...args)=>({first:()=>db.prepare(sql).get(...args),run:()=>db.prepare(sql).run(...args)})})},
+    BUCKET:{get:async key=>Object.assign(await env.BUCKET.get(key==="old"?"street":"denim"),{httpMetadata:{contentType:"image/webp"}}),
+      put:async()=>{stored++}}};
+  t.mock.method(globalThis,"fetch",async url=>{
+    if(url.endsWith("/models"))return Response.json({data:[{id:proof.fields.model}]});
+    edits++;return Response.json({data:[{b64_json:"iVBORw0KGgo="}]});
+  });
+  const run=()=>qualityExperiment(new Request("https://example.org/?action=dispatch&id="+id,{method:"POST",headers:{Origin:"https://example.org"},body:JSON.stringify({confirmation:"I approve one paid image edit",ceilingCents:50,model:proof.fields.model,architecture:proof.architecture,fingerprint:proof.fingerprint})}),fixture,"owner",texture);
+  const results=await Promise.all([run(),run()]);
+  assert.deepEqual(results.map(x=>x.status).sort(),[200,409]);
+  assert.equal((await run()).status,409);
+  assert.equal(edits,1);assert.equal(stored,1);
+  db.close();
+});
