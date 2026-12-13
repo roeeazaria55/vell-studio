@@ -537,7 +537,7 @@ const Wardrobe=(()=>{
       finally{decoded.close()}
       const {pricing,quota}=await (await checked(await scanRequest())).json();
       if(!pricing.enabled||!quota.remaining)throw Error('The paid retry is unavailable.');
-      if(!confirm('Use '+pricing.model+' (estimated $'+(pricing.estimateCents/100).toFixed(2)+' USD). The request passed offline validation. Use one of your '+quota.remaining+' remaining calls and reserve $'+(pricing.ceiling/100).toFixed(2)+' USD?'))return;
+      if(!GarmentContract.approve(proof,'Use '+pricing.model+' (estimated $'+(pricing.estimateCents/100).toFixed(2)+' USD). The request passed offline validation. Use one of your '+quota.remaining+' remaining calls and reserve $'+(pricing.ceiling/100).toFixed(2)+' USD?'))return;
       const id=previous.retryPending?previous.id:(await (await checked(await scanRequest('prepare-retry',previous.id,JSON.stringify({confirmed:true})))).json()).id;
       const kind={tee:'shirt',tank:'tank',hoodie:'sweatshirt'}[previous.profile];
       scanDraft={id,source,kind,name:byId('garmentName').value.trim()||GarmentCompiler.profiles[previous.profile].name};
@@ -568,7 +568,7 @@ const Wardrobe=(()=>{
       }
       const proof=await (await checked(await scanRequest('preflight',id))).json();
       const ceiling=pricing.ceiling;
-      if(!confirm('Approve '+pricing.model+' (estimated $'+(pricing.estimateCents/100).toFixed(2)+' USD) with a $'+(ceiling/100).toFixed(2)+' USD reservation?'))return;
+      if(!GarmentContract.approve(proof,'Approve '+pricing.model+' (estimated $'+(pricing.estimateCents/100).toFixed(2)+' USD) with a $'+(ceiling/100).toFixed(2)+' USD reservation?'))return;
       message('Processing · waiting for the provider…');
       try{
         await checked(await scanRequest('dispatch',id,JSON.stringify({architecture:proof.architecture,fingerprint:proof.fingerprint,confirmation:'I approve one paid image edit',ceilingCents:ceiling,model:pricing.model})));
@@ -585,7 +585,7 @@ const Wardrobe=(()=>{
     message('Fitting · checking transparency and alignment…');
     const draft=scanDraft,profile={shirt:'tee',tank:'tank',sweatshirt:'hoodie'}[draft.kind];
     const compiled=await GarmentCompiler.processStored(raw,draft.kind,profile);
-    const required=['neck','leftShoulder','rightShoulder','chest','waist','leftElbow','rightElbow','leftHand','rightHand'];
+    const required=['neck','leftShoulder','rightShoulder','waist'];
     if(required.some(key=>!compiled.anchors[key]?.every(Number.isFinite)))throw Error('The garment could not be aligned to the model.');
     const compositions={};
     for(const trousers of Object.keys(GarmentCompiler.bottoms)){
@@ -655,7 +655,7 @@ const Wardrobe=(()=>{
             const body=new FormData();
             body.set('layer',candidate.compiled.blob,'layer.png');
             body.set('comparison',candidate.comparison,'comparison.png');
-            body.set('report',JSON.stringify({decision:'passed',name:candidate.name,trousers:candidate.trousers,registration:candidate.compiled.registration,kind:candidate.compiled.kind}));
+            body.set('report',JSON.stringify({decision:'passed',name:candidate.name,trousers:candidate.trousers,contract:candidate.compiled.contract,registration:candidate.compiled.registration,kind:candidate.compiled.kind}));
             await checked(await scanRequest('review',candidate.id,body));
             candidate.reviewStored=true;
           }

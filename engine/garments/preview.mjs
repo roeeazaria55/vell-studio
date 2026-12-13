@@ -9,6 +9,7 @@ export function studioTexture(path){
 }
 export function preview(request,allowed){
   const path=new URL(request.url).pathname;
+  if(path.startsWith("/studio/assets/contract/")&&!allowed)return new Response(null,{status:403});
   if(Object.hasOwn(studioTextures,path)){
     const bytes=studioTexture(path);
     return new Response(bytes,{headers:{"Content-Type":path.endsWith(".png")?"image/png":"image/webp","Cache-Control":"private, max-age=3600","X-Content-Type-Options":"nosniff"}});

@@ -34,7 +34,7 @@ const DirectFit=(()=>{
     return cache.get(key);
   }
   const png=ctx=>new Promise((resolve,reject)=>ctx.canvas.toBlob(b=>b?resolve(b):reject(Error('PNG encoding failed'))));
-  async function register(raw,kind,fabric){
+  async function register(raw,kind,fabric,profile=kind){
     if(!['shirt','trousers'].includes(kind)||raw.size>32*1024*1024)throw Error('Unsupported input');
     const trace=['raw_received'],ctx=surface(),bitmap=await createImageBitmap(raw);
     const {width,height}=bitmap,scale=H/height;
@@ -42,6 +42,9 @@ const DirectFit=(()=>{
       if(width<1024||height<1536||height>4096||Math.abs(width*scale-W)>8)throw Error('Registration needs full portrait frame');
       ctx.imageSmoothingQuality='high';
       ctx.drawImage(bitmap,(W-width*scale)/2,0,width*scale,H);
+      const contract=GarmentContract.inspect(ctx.getImageData(0,0,W,H),kind==='trousers'?kind:profile);
+      GarmentContract.requirePass(contract);
+      trace.push('garment_only_passed');
       if(fabric){
         const mask=await createImageBitmap(fabric);
         try{
@@ -51,8 +54,19 @@ const DirectFit=(()=>{
         }finally{mask.close()}
       }
     }finally{bitmap.close()}
+    // A clean provider crop can still be too large for the registered rig.
+    // Use the same measured fabric fit as the wardrobe for these portraits.
+    if(kind==='shirt'&&width===1024&&height===1536){
+      const selected=({shirt:'tee',jersey:'tee',long:'hoodie'})[profile]||profile;
+      const fitted=await GarmentCompiler.fitFabric(fabric?await png(ctx):raw,selected);
+      const aligned=await createImageBitmap(fitted.blob);
+      try{ctx.globalCompositeOperation='copy';ctx.drawImage(aligned,0,0)}
+      finally{aligned.close();ctx.globalCompositeOperation='source-over'}
+      trace.push('fabric_fit');
+    }
     trace.push('registration_passed');
-    const pixels=ctx.getImageData(0,0,W,H).data,shirt=kind==='shirt';
+    const frame=ctx.getImageData(0,0,W,H),pixels=frame.data,shirt=kind==='shirt';
+    const contract=GarmentContract.requirePass(GarmentContract.inspect(frame,shirt?profile:kind));
     let count=0,invalid=0;
     const opaque=(x,y)=>pixels[(y*W+x)*4+3]>240;
     for(let y=0;y<H;y++)for(let x=0;x<W;x++){
@@ -64,11 +78,11 @@ const DirectFit=(()=>{
     const anchors=shirt?[[500,410],[860,410],[680,760]]:[[550,1040],[810,1040],[550,1590],[810,1590]];
     if(invalid||count<100000||anchors.some(([x,y])=>!opaque(x,y)))throw Error('Coverage or protected anatomy failed. Supply isolated fabric alpha.');
     trace.push('technical_validation_passed','visual_review_pending');
-    return {rig,kind,ctx,opaque,trace,quality:trace.at(-1),anchors,scale,blob:await png(ctx)};
+    return {rig,kind,contract,garmentOnly:true,ctx,opaque,trace,quality:trace.at(-1),anchors,scale,blob:await png(ctx)};
   }
   async function compose(top,bottom,mode='untucked'){
     const personal=typeof bottom!=='string';
-    if(mode!=='untucked'||top?.kind!=='shirt'||top.rig!==rig||
+    if(!top?.contract?.passed||(personal&&!bottom?.contract?.passed)||mode!=='untucked'||top?.kind!=='shirt'||top.rig!==rig||
       (personal?(bottom.rig!==rig||bottom.kind!=='trousers'):!Object.hasOwn(waist,bottom)))throw Error('Unsupported combination');
     for(let x=500;x<=850;x+=4){
       let overlap=false;

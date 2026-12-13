@@ -157,6 +157,7 @@ async function run(event){
     const [source,raw]=local?[local.source,local.raw]:await readStored(id);
     const loadMs=elapsed(started);
     if(source)panel('Source garment',source);
+    await compareContract(raw,profile.value);
     panel(local?'Local result or cutout':'Stored provider output',raw);
     const fixed=fabricMode.checked,selected=GarmentCompiler.profiles[profile.value];
     const settings=fabricSettings();
@@ -183,14 +184,6 @@ async function run(event){
     const after=comparisons.get(trousers.value);
     panel('Processed layer',next.blob);panel('Registration landmarks and occlusion outline',guide);
     let baseline='original catalog',beforeUrl='/studio/assets/male/'+trousers.value+'.webp',baselineError;
-    try{
-      const legacy=await GarmentCompiler.processStored(raw,'shirt');
-      const before=await GarmentCompiler.compose(legacy,trousers.value);
-      beforeUrl=panel('Before · legacy registration',before);
-      baseline='legacy registration';
-    }catch(error){
-      baselineError=error.message;
-    }
     let afterUrl;
     for(const [choice,blob] of comparisons){
       const url=panel((fixed?'After · local fabric fit · ':'After · profiled registration · ')+GarmentCompiler.bottoms[choice],blob);
@@ -199,7 +192,7 @@ async function run(event){
     if(afterUrl)showComparison(beforeUrl,afterUrl,baseline,next.anchors);
     const report={caseId:local?null:id||null,origin:local?.origin||'owner-stored',profile:profile.value,rigId:next.rig,
       engineVersion:next.registration.fitMethod||'profile-registration-v2',baseline,baselineError,
-      timingsMs:{load:loadMs,fit:fitMs,total:0},layer:await inspectLayer(next.blob),registration:next.registration,
+      timingsMs:{load:loadMs,fit:fitMs,total:0},layer:await inspectLayer(next.blob),registration:next.registration,contract:next.contract,
       faceReferencePatch:{...facePatch,...faceThresholds},renders};
     report.timingsMs.total=elapsed(started);
     reviewed={source,raw,next,after,id,local,guide,comparisons,profile:profile.value,trousers:trousers.value,fixed,settings,report};
@@ -293,7 +286,7 @@ async function writeEvidence(name,{source,raw,layer,comparison,guide,comparisons
 function storedMetadata(id){
   const row=caseRows.find(candidate=>candidate.id===id);
   return {caseId:id||null,origin:'owner-stored',profile:row?.profile||'polo',model:row?.model||null,
-    completedAtMs:row?.completed||null,reservationCents:row?.ceiling_cents??null,actualCostCents:null};
+    promptVersion:row?.dispatch_json?JSON.parse(row.dispatch_json)?.version:null,completedAtMs:row?.completed||null,reservationCents:row?.ceiling_cents??null,actualCostCents:null};
 }
 lab('exportStored').onclick=async()=>{
   const button=lab('exportStored'),status=lab('exportStatus'),id=lab('caseSelect').value;
@@ -426,7 +419,7 @@ lab('caseSelect').onchange=()=>{
   const row=caseRows.find(row=>row.id===lab('caseSelect').value);
   if(row){
     profile.value=row.profile;
-    fabricMode.checked=row.prompt?.includes('Output only fabric and garment hardware')===true;
+    fabricMode.checked=true;
   }
   else {profile.value='polo';fabricMode.checked=false;}
   fabricMode.onchange();
@@ -436,11 +429,12 @@ lab('approveCase').onchange=updateApproval;
 lab('dispatchCase').onclick=async()=>{
   if(lab('dispatchCase').disabled)return;
   const id=lab('caseSelect').value,ceiling=pricing.ceiling;
-  if(!confirm('Authorize '+pricing.model+' (estimated $'+(pricing.estimateCents/100).toFixed(2)+' USD) with a $'+(ceiling/100).toFixed(2)+' USD reservation?'))return;
   lab('approveCase').checked=false;lab('dispatchCase').disabled=true;
-  lab('experimentStatus').textContent='Waiting for the provider and raw storage…';
   try{
-    const {architecture,fingerprint}=await (await experiment('preflight',id)).json();
+    const proof=await (await experiment('preflight',id)).json();
+    if(!GarmentContract.approve(proof,'Approve '+pricing.model+' with a $'+(ceiling/100).toFixed(2)+' USD reservation?'))return;
+    const {architecture,fingerprint}=proof;
+    lab('experimentStatus').textContent='Waiting for the provider and raw storage…';
     await experiment('dispatch',id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({architecture,fingerprint,confirmation:'I approve one paid image edit',ceilingCents:ceiling,model:pricing.model})});
     await listCases();lab('caseSelect').dispatchEvent(new Event('change'));
   }catch(error){lab('experimentStatus').textContent=error.message}
@@ -464,7 +458,7 @@ async function saveReview(decision){
     }
     body.set('layer',current.next.blob,'layer.png');body.set('comparison',current.after,'comparison.png');
   }
-  body.set('report',JSON.stringify({decision,notes,profile:current?.profile,registration:current?.next.registration,kind:current?.next.kind,trousers:current?.trousers,validationMs:Math.round(performance.now()-start)}));
+  body.set('report',JSON.stringify({decision,notes,profile:current?.profile,contract:current?.next.contract,registration:current?.next.registration,kind:current?.next.kind,trousers:current?.trousers,validationMs:Math.round(performance.now()-start)}));
   if(id)await experiment('review',id,{method:'POST',body});
   if(decision==='passed'){
     if(id)await GarmentEngine.adoptReview(id,name);
@@ -501,3 +495,45 @@ if(localOnly){
     lab('caseSelect').dispatchEvent(new Event('change'));
   }else run();
 }).catch(error=>{lab('experimentStatus').textContent=error.message;run()});
+
+async function contractPanel(title,blob,kind,column){
+  const result=await GarmentContract.check(blob,kind);
+  column.replaceChildren();
+  const heading=document.createElement('h3');
+  heading.textContent=title;column.append(heading);
+  const verdict=document.createElement('strong');
+  verdict.textContent=(result.passed?'passes':'fails')+' garment-only contract';
+  verdict.style.color=result.passed?'#5ad9af':'#ff9478';
+  column.append(verdict);
+  const note=document.createElement('p');
+  note.textContent=['Arms '+(result.arms?'detected':'not detected'),'Hands '+(result.hands?'detected':'not detected'),...result.failures].join(' · ');
+  column.append(note);
+  if(!result.bounds)return result;
+  const [x,y,w,h]=result.bounds,image=await createImageBitmap(blob);
+  try{
+    for(const [name,u,v,a,b] of [['Outline',0,0,1,1],['Collar',.3,0,.4,.23],
+      ['Left sleeve',0,.22,.28,.32],['Right sleeve',.72,.22,.28,.32],
+      ['Left side',0,.48,.32,.52],['Right side',.68,.48,.32,.52]]){
+      const canvas=document.createElement('canvas');
+      canvas.width=Math.ceil(w*a);canvas.height=Math.ceil(h*b);
+      canvas.getContext('2d').drawImage(image,-x-u*w,-y-v*h);
+      column.append(name,canvas);
+    }
+  }finally{image.close()}
+  return result;
+}
+const contractColumns=['Maccabi reference','France failure','New output'].map((title,i)=>{
+  const column=document.createElement('section');
+  column.textContent=title+' · waiting for image';lab('contractGrid').append(column);
+  if(i<2)fetch('/studio/assets/contract/'+(i?'france':'maccabi')+'.png')
+    .then(r=>r.blob()).then(blob=>contractPanel(title,blob,'tee',column))
+    .catch(()=>column.textContent=title+' unavailable');
+  return column;
+});
+function compareContract(blob,kind){
+  return contractPanel('Candidate output',blob,kind,contractColumns[2]);
+}
+lab('contractFile').onchange=async e=>{
+  const file=e.target.files[0];
+  if(file)try{await compareContract(file,profile.value)}catch(error){contractColumns[2].textContent=error.message}
+};

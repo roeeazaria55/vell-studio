@@ -63,3 +63,86 @@ const FixedGarmentRig=(()=>{
   }
   return {draw,registeredSkin};
 })();
+
+// Inspect the unmasked provider image. Geometry is relative to the visible
+// silhouette, independent of the separate fixed-rig registration checks.
+const GarmentContract=(()=>{
+  function inspect({data,width:w,height:h},profile='tee'){
+    let l=w,r=-1,t=h,b=-1,edge=0;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const a=data[(y*w+x)*4+3];
+      if(a>32&&(x<2||y<2||x>=w-2||y>=h-2))edge++;
+      if(a<96)continue;
+      l=Math.min(x,l);r=Math.max(x,r);t=Math.min(y,t);b=Math.max(y,b);
+    }
+    const failures=[],bounds=[l,t,r-l+1,b-t+1],lower=profile==='trousers';
+    if(r-l<32||b-t<32)return {passed:false,failures:['empty layer']};
+    if(edge>w+h)failures.push('opaque background');
+    // Sample normalized regions. Hue alone cannot distinguish tan fabric
+    // from skin, so only test exposed anatomy zones.
+    function region(x0,y0,x1,y1){
+      let n=0,alpha=0,skin=0,gray=0;
+      for(let y=Math.floor(t+(b-t)*y0);y<t+(b-t)*y1;y++)
+        for(let x=Math.floor(l+(r-l)*x0);x<l+(r-l)*x1;x++){
+          n++;
+          const i=(y*w+x)*4;
+          if(data[i+3]<48)continue;
+          alpha++;
+          const R=data[i],G=data[i+1],B=data[i+2];
+          if(R>52&&R>G+7&&G>B+4&&B>R*.32&&G>R*.49)skin++;
+          if(Math.max(R,G,B)-Math.min(R,G,B)<25)gray++;
+        }
+      return {fill:alpha/n,skin:skin/n,gray:gray/n};
+    }
+    const collar=region(.464,0,.536,.05);
+    if(!lower&&collar.fill>.15)failures.push('opaque collar opening');
+    if(!lower&&collar.gray>.15)failures.push('mannequin neck cap');
+    let arms=false,hands=false,skin=!lower&&collar.skin>.08;
+    const long=['hoodie','jacket','long','sweatshirt'].includes(profile);
+    for(const side of [0,1]){
+      const outer=(a,z,inset=.12)=>side?region(1-inset,a,1,z):region(0,a,inset,z);
+      const upper=outer(.52,.69),forearm=outer(.69,.84),hand=outer(.86,.99,.145);
+      if(lower){
+        if(outer(0,.26).skin>.16){skin=true;hands=true}
+        continue;
+      }
+      if(profile==='tank'){
+        // A sleeveless torso reaches both silhouette edges. Look for
+        // separate appendages instead of counting the side seams as arms.
+        const gap=side?region(.76,.52,.85,.84):region(.15,.52,.24,.84);
+        arms ||= gap.fill<.45&&upper.fill>.2;
+        hands ||= gap.fill<.45&&hand.fill>.2;
+        skin ||= gap.fill<.45&&forearm.skin>.12;
+        continue;
+      }
+      if(!long&&(upper.fill>.12||forearm.fill>.12))failures.push((side?'right':'left')+' below-sleeve opacity');
+      arms ||= !long&&upper.fill>.12&&forearm.fill>.12 || forearm.skin>.12;
+      hands ||= hand.fill>.12&&(!long||hand.skin>.08||region(.38,.93,.62,.99).fill<.1);
+      skin ||= hand.skin>.08||forearm.skin>.12||(!long&&upper.skin>.12);
+    }
+    if(skin)failures.push('skin-like region');
+    if(arms)failures.push('arm-like geometry');
+    if(hands)failures.push('hand-like geometry');
+    return {passed:!failures.length,failures,arms,hands,skin,bounds};
+  }
+  function requirePass(result){
+    if(!result.passed)throw Error('fails garment-only contract · '+result.failures.join(', '));
+    return result;
+  }
+  async function check(blob,profile){
+    const img=await createImageBitmap(blob),canvas=document.createElement('canvas');
+    try{
+      const w=canvas.width=img.width,h=canvas.height=img.height;
+      const ctx=canvas.getContext('2d');
+      ctx.drawImage(img,0,0);
+      return inspect(ctx.getImageData(0,0,w,h),profile);
+    }finally{img.close();canvas.width=0}
+  }
+  function approve(proof,cost){
+    if(!proof.validated||proof.dispatched||proof.dryRunOnly||proof.architecture!=='garment-only'||!proof.fingerprint)
+      throw Error('Repeat garment-only preflight');
+    return confirm([cost,proof.version,JSON.stringify(proof.fields),JSON.stringify(proof.images),
+      'SHA-256 '+proof.fingerprint,'Pose only from image 1. Require isolated fabric, clear openings, no skin or limbs, registered fit and visual fidelity.'].join('\n'));
+  }
+  return {inspect,requirePass,check,approve};
+})();

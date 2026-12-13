@@ -15,8 +15,12 @@
 <main>
   <a href="/preview">Back to VELL</a>
   <h1>Garment Quality Lab</h1>
+  <details open><summary>Garment-only contract · raw alpha before registration</summary>
+    <label>New output · local PNG <input type="file" id="contractFile" accept="image/png"></label>
+    <div id="contractGrid"></div>
+  </details>
   <details hidden id="directfit"><summary>DirectFit · local replay only</summary>
-    <p>Use the selected stored case or a VELL evidence ZIP. For a dressed output, provide a matching fabric-only alpha PNG. No edits or wardrobe saves.</p>
+    <p>Use the selected stored case or a VELL evidence ZIP. A mask can refine fabric only after the raw output passes. No edits or wardrobe saves.</p>
     <label>Evidence ZIP <input type="file" accept=".zip" id="dfZip"></label>
     <label>Fabric mask <input type="file" accept="image/png" id="dfMask"></label>
     <label>Layer <select id="dfKind"><option>shirt</option><option>trousers</option></select></label>

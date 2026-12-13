@@ -166,13 +166,12 @@ export async function editGarment(request, env, userId, requestId = crypto.rando
   if(!source)return json(400,{error:"unsupported_photo"});
   const reference=referenceImage?.("/studio/assets/male/base.webp");
   if(!reference)return json(503,{error:"reference_unavailable"});
-  const files=[new File([reference],"character.webp",{type:"image/webp"}),photo];
-  const digest = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),
-    b=>b.toString(16).padStart(2,"0")).join("");
-  const hashes = await Promise.all(files.map(file=>file.arrayBuffer().then(digest)));
-  const prompt = `Use image one as the exact pose and framing reference. Fit the ${category} in image two to that body in place, matching fabric, seams, print and color. Return the fitted garment along with the visible neck, arms and hands from image one. Include the garment sleeves and lowered hood if present. Keep the same frame and pixel registration as image one. Do not crop or recenter. Remove the head, trousers, shoes and scenery, including skin below the hem except for the hands. All pixels outside the dressed upper body must be transparent. The neck opening is centered at 50% width, around 16% frame height. Match the reference shoulders and waist. Preserve the visible neck, exposed arms, hands and shoulder shape exactly where the garment leaves them exposed.`;
+  const profile={shirt:"tee",tank:"tank",sweatshirt:"hoodie"}[category];
+  const {body:payload,fields,images,version,fingerprint,architecture}=await garmentRequest(profile,reference,source,photo.type);
+  if(form.get("preflight")==="yes")return json(200,{validated:true,dispatched:false,fields,images,version,fingerprint,architecture});
+  if(form.get("fingerprint")!==fingerprint)return json(409,{error:"Repeat garment-only approval"});
   const databaseStage = "try-on";
-  const key = await digest(new TextEncoder().encode(JSON.stringify([userId,MODEL,prompt,hashes])));
+  const key=await requestDigest(new TextEncoder().encode(JSON.stringify([userId,fingerprint])));
   const previous = await env.DB.prepare("SELECT * FROM garment_trial_calls WHERE user_id=? AND input_digest=? AND stage=?").bind(userId,key,databaseStage).first();
   if (previous) {
     const path=previous.result_key || await inspectStored(env,previous);
@@ -208,9 +207,6 @@ export async function editGarment(request, env, userId, requestId = crypto.rando
   });
   log("info");
   try {
-  const payload = new FormData();
-  for (const file of files) payload.append("image[]",file);
-  for (const [field,value] of Object.entries({...imageEditOptions,prompt})) payload.set(field,value);
   await env.BUCKET.put(key+"/original",source,{httpMetadata:{contentType:photo.type}});
   checkpoint="dispatch_attempted";
   await env.DB.prepare("UPDATE garment_trial_calls SET state='processing',checkpoint=? WHERE id=?").bind(checkpoint,row.id).run();
@@ -264,8 +260,9 @@ async function experimentPricing(env,owner,query){
     budget:firstTrialBudget,ceiling:firstTrialCeiling,callLimit:3,totalLimit:5,profiles:[...firstTrialProfiles]};
 }
 
-const garmentOnlyPrompt="Fit only the garment from image two to the exact pose, scale and lighting in reference image one, as if on an invisible mannequin. Preserve the cut, folds, volume, seams, print, lettering, logo and texture. Keep the original canvas framing. Output only fabric and garment hardware on transparent alpha. The collar opening, armholes and space outside fabric must be transparent. Exclude head, neck, skin, arms, hands, trousers, shoes, mannequin and background.";
+const garmentVersion="garment-only-v2";
 const directTemplates={
+  ...experimentProfiles, tank:"tank top, preserve straps and empty armholes",
   tee:"crew-neck T-shirt, preserve rib collar and short sleeve openings",
   jersey:"football jersey, preserve badge, sponsor lettering and mesh",
   polo:"polo shirt, preserve folded collar and button placket",
@@ -275,49 +272,44 @@ const directTemplates={
   tailored:"tailored trousers, preserve pleats, crease and break",
   cargo:"cargo trousers, preserve pocket placement and leg volume"
 };
-function directPrompt(profile,masked){
-  if(!["tee","jeans","tailored","cargo"].includes(profile))throw Error("Profile outside DirectFit pilot");
+function directPrompt(profile){
+  if(!Object.hasOwn(directTemplates,profile))throw Error("Unsupported garment profile");
+  const lower=["jeans","tailored","cargo"].includes(profile);
   return [
-    "Reconstruct the exact "+directTemplates[profile]+" in image 2 as physically worn in image 1.",
-    "Image 1 fixes anatomy, pose, camera, full canvas registration, scale and studio lighting.",
-    "Preserve fabric, colors, proportions, intended fit, every logo, lettering, print, seam and stitch.",
-    "Use natural folds, volume and contact shadows. Never crop, recenter, redesign or add packaging or tags.",
-    masked?"Edit only the masked garment region. Return the whole dressed reference, preserving identity, hands, other clothing and background.":
-      "Return only fitted fabric. Exclude skin, hair, hands, other garments, shoes and scenery. Leave openings and background transparent if supported, otherwise use a uniform contrasting matte."
+    "You are a precision garment reconstruction engine for VELL.",
+    "Image 1 defines target character proportions, pose, scale, camera and full canvas registration. Use it for geometry only.",
+    "Image 2 defines the exact garment identity. Reconstruct the "+directTemplates[profile]+" to fit Image 1 in place.",
+    "Return only the garment itself. Preserve exact color, fabric, texture, seams, stitching, graphics, lettering, logo placement, silhouette and intended fit.",
+    "Exclude all body and mannequin parts including head, face, hair, neck, skin, shoulders, arms, hands, torso, legs and feet.",
+    "Exclude "+(lower?"tops":"trousers")+", other garments, shoes, background, packaging, price tags, hangers and scenery.",
+    "All non-garment pixels must be transparent. No matte or mannequin filler.",
+    lower?"Keep waist and ankle openings clear.":"Preserve collar structure and sleeve shape. Keep collar, armholes and sleeve openings transparent with no neck cap or body filling.",
+    "Do not crop, recenter, redesign or beautify. Prioritize garment fidelity and clean garment-only output over artistic interpretation."
   ].join(" ");
 }
 async function requestDigest(bytes){
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join("");
 }
-export async function buildExperimentMultipart(env,row,sourceKey,texture,architecture="legacy"){
-  if(!["legacy","garment-only","direct-a","direct-b"].includes(architecture))throw Error("Unknown architecture");
-  const direct=architecture.startsWith("direct-"),masked=architecture==="direct-b";
-  const garmentOnly=architecture==="garment-only";
+export async function buildExperimentMultipart(env,row,sourceKey,texture,architecture="garment-only"){
+  if(architecture!=="garment-only")throw Error("Retired output contract");
   const source=await env.BUCKET.get(sourceKey),ref=texture?.("/studio/assets/male/base.webp");
   if(!source||!ref)throw Error("Source image or pose reference is unavailable");
-  const suffix={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"}[row.mime];
+  return garmentRequest(row.profile,ref,await source.arrayBuffer(),row.mime);
+}
+async function garmentRequest(profile,ref,bytes,mime){
+  const architecture="garment-only",version=garmentVersion;
+  const suffix={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"}[mime];
   if(!suffix)throw Error("The source image format is unsupported");
-  const garment=new File([await source.arrayBuffer()],"garment."+suffix,{type:row.mime});
+  const garment=new File([bytes],"garment."+suffix,{type:mime});
   const reference=new File([ref],"reference.webp",{type:"image/webp"});
   if(!await photoBytes(garment)||!await photoBytes(reference))throw Error("Image bytes do not match the declared formats");
-  const prompt="Fit the "+experimentProfiles[row.profile]+" from image two onto the exact pose shown in image one. Preserve the garment cut, texture, logos and seams. Return only the aligned upper body with visible neck, arms and hands, on transparent alpha. Exclude the head, trousers, shoes and scenery. Keep the original camera and full canvas registration.";
-  const fields={...imageEditOptions,prompt:garmentOnly?garmentOnlyPrompt:prompt};
-  if(direct){
-    delete fields.background;
-    fields.prompt=directPrompt(row.profile,masked);
-  }
+  const fields={...imageEditOptions,prompt:directPrompt(profile)};
   const body=new FormData();
   for(const file of [reference,garment])body.append("image[]",file);
   for(const [name,value] of Object.entries(fields))body.set(name,value);
-  if(masked){
-    const mask=texture("/studio/assets/male/directfit-"+(row.profile==="tee"?"shirt":"trousers")+".webp");
-    if(!mask)throw Error("Missing edit mask");
-    body.set("mask",new File([mask],"mask.webp",{type:"image/webp"}));
-  }
   const images=await Promise.all([...body.values()].filter(v=>v instanceof File).map(async f=>[f.name,f.type,await requestDigest(await f.arrayBuffer())]));
-  const version=direct?"directfit-1":"legacy-1";
-  const fingerprint=await requestDigest(new TextEncoder().encode(JSON.stringify([architecture,version,row.profile,"vell-male-athletic-v1",fields,images])));
-  return {body,fields,fingerprint,architecture,version,direct};
+  const fingerprint=await requestDigest(new TextEncoder().encode(JSON.stringify([architecture,version,profile,"vell-male-athletic-v1",fields,images])));
+  return {body,fields,fingerprint,architecture,version,images};
 }
 
 function definitiveRetry(row){
@@ -386,17 +378,16 @@ export async function qualityExperiment(request,env,owner,texture){
   const key=prefix(id),sourceKey=prefix(original.id)+"original";
   if(request.method==="GET"&&action==="preflight"){
     try{
-      const {body,fields,fingerprint,architecture,version}=await buildExperimentMultipart(env,row,sourceKey,texture,url.searchParams.get("architecture")??"legacy");
+      const {body,fields,fingerprint,architecture,version}=await buildExperimentMultipart(env,row,sourceKey,texture,url.searchParams.get("architecture")??"garment-only");
       const envelope=new Request("https://api.openai.com/v1/images/edits",{method:"POST",body});
       const contentType=envelope.headers.get("content-type");
       if(!/^multipart\/form-data; boundary=/.test(contentType))throw Error("Missing multipart boundary");
       const decoded=await envelope.formData(),files=decoded.getAll("image[]"),original=body.getAll("image[]");
-      if(architecture==="direct-b"&&(!(decoded.get("mask") instanceof File)||await requestDigest(await decoded.get("mask").arrayBuffer())!==await requestDigest(await body.get("mask").arrayBuffer())))throw Error("Mask validation failed");
       if(files.length!==2||Object.entries(fields).some(([name,value])=>decoded.get(name)!==value))throw Error("Multipart validation failed");
       for(const [index,file] of files.entries()){
-        if(!(file instanceof File)||file.name!==original[index].name||file.type!==original[index].type||file.size!==original[index].size||!await photoBytes(file))throw Error("Multipart image validation failed");
+        if(!(file instanceof File)||file.name!==original[index].name||file.type!==original[index].type||await requestDigest(await file.arrayBuffer())!==await requestDigest(await original[index].arrayBuffer())||!await photoBytes(file))throw Error("Multipart image validation failed");
       }
-      return json(200,{validated:true,dispatched:false,fingerprint,architecture,version,dryRunOnly:architecture!=="legacy",contentType,images:files.map(file=>({name:file.name,type:file.type,size:file.size})),fields});
+      return json(200,{validated:true,dispatched:false,fingerprint,architecture,version,dryRunOnly:!firstTrialProfiles.has(row.profile),contentType,images:files.map(file=>({name:file.name,type:file.type,size:file.size})),fields});
     }catch(error){return json(422,{error:safeTransportError(error,env)})}
   }
   if(request.method==="POST"&&action==="prepare-retry"){
@@ -451,6 +442,8 @@ export async function qualityExperiment(request,env,owner,texture){
     try{review=JSON.parse(report)}catch{return json(400,{error:"Invalid review"})}
     if(!review||!["passed","failed"].includes(review.decision))return json(400,{error:"Invalid quality decision"});
     if(review.decision==="passed"){
+      if(review.contract?.passed!==true||review.contract.failures?.length!==0||review.registration?.fitMethod!=="fabric-v1")
+        return json(400,{error:"Passing garment-only evidence is required"});
       for(const part of ["layer","comparison"]){
         const blob=form.get(part);
         if(!blob||blob.type!=="image/png"||!await photoBytes(blob))return json(400,{error:"Missing quality evidence"});
@@ -479,10 +472,10 @@ export async function qualityExperiment(request,env,owner,texture){
     const previous=await query("SELECT * FROM quality_experiment WHERE owner=? AND id=?",owner,row.retry_of).first();
     if(!previous||!definitiveRetry(previous)||await env.BUCKET.head(prefix(row.retry_of)+"result"))return json(409,{error:"The original attempt is not eligible for retry"});
   }
+  if(approval.architecture!=="garment-only")return json(423,{error:"Retired output contract"});
   let payload;
   try{payload=await buildExperimentMultipart(env,row,sourceKey,texture,approval.architecture)}
   catch(error){return json(422,{error:safeTransportError(error,env)})}
-  if(payload.architecture!=="legacy")return json(423,{error:"Experimental contracts are preflight only"});
   if(payload.fingerprint!==approval.fingerprint)return json(409,{error:"Repeat preflight for this request"});
   const {body,fields}=payload;
   try{
@@ -500,7 +493,7 @@ export async function qualityExperiment(request,env,owner,texture){
     RETURNING id`,started,pricing.ceiling,MODEL,fields.prompt,owner,id,owner,pricing.budget,pricing.ceiling,pricing.budget).first();
   if(!reserved)return json(409,{error:"Case or profile already dispatched, or experiment quota exhausted"});
   const requestId=crypto.randomUUID();
-  let phase="provider_dispatch",diagnostics={clientRequestId:requestId};
+  let phase="provider_dispatch",diagnostics={clientRequestId:requestId,version:payload.version,fingerprint:payload.fingerprint};
   try{
     const {response,body:result}=await providerFetch("/v1/images/edits",{method:"POST",headers:providerHeaders(env,requestId),body},TIMEOUT_MS);
     diagnostics={...diagnostics,...providerDiagnostics(response,result)};

@@ -5,31 +5,65 @@ import {buildExperimentMultipart} from "./edit.mjs";
 const texture=path=>readFileSync(new URL("../.."+path,import.meta.url));
 const env={BUCKET:{get:async key=>new Blob([texture("/studio/assets/male/"+key+".webp")])}};
 const build=(architecture,profile="tee",key="denim")=>buildExperimentMultipart(env,{profile,mime:"image/webp"},key,texture,architecture);
-test("rig first, content-addressed requests and separate masked pilot",async()=>{
-  const a=await build("direct-a"),b=await build("direct-b");
-  assert.equal(a.fingerprint,(await build("direct-a")).fingerprint);
-  for(const x of [b,await build("direct-a","jeans"),await build("direct-a","tee","street"),await build("legacy")])
-    assert.notEqual(x.fingerprint,a.fingerprint);
-  assert.deepEqual(a.body.getAll("image[]").map(f=>f.name),["reference.webp","garment.webp"]);
-  assert.equal(a.body.has("background"),false);
-  assert.equal(b.body.get("mask").type,"image/webp");
-  assert.match(a.fields.prompt,/only fitted fabric/);
-  await assert.rejects(build("direct-a","hoodie"));
-  await assert.rejects(build("unknown"));
+test("one versioned fabric payload with ordered images and transparent PNG",async()=>{
+  const a=await build();
+  assert.equal(a.version,"garment-only-v2");
+  assert.equal(a.fingerprint,(await build("garment-only")).fingerprint);
+  for(const profile of ["tee","tank","hoodie","polo","jersey","jeans"]){
+    const x=await build(undefined,profile);
+    assert.match(x.fields.prompt,/Return only the garment itself/);
+    assert.equal(x.body.get("background"),"transparent");
+    assert.equal(x.body.has("mask"),false);
+    assert.deepEqual(x.body.getAll("image[]").map(f=>f.name),["reference.webp","garment.webp"]);
+    if(profile!=="tee")assert.notEqual(x.fingerprint,a.fingerprint);
+  }
+  assert.notEqual((await build(undefined,"tee","street")).fingerprint,a.fingerprint);
+  for(const old of ["legacy","direct-a","direct-b","unknown"])await assert.rejects(build(old));
 });
 
-test("dry-run fingerprint cannot be spent as legacy approval",async()=>{
-  const {qualityExperiment}=await import("./edit.mjs");
+test("approval binds actual multipart fields and bytes before reservation",async t=>{
+  const {qualityExperiment,editGarment}=await import("./edit.mjs");
   const id="b".repeat(64),url="https://engine.example/api/garments/experiment?id="+id+"&action=";
-  const fixture={OPENAI_API_KEY:"test",BUCKET:{get:()=>env.BUCKET.get("denim")},
-    DB:{prepare:sql=>({bind:()=>({first:()=>sql.includes("approved_ms")?{approved_ms:1}:{id,profile:"tee",mime:"image/webp"}})})}};
+  let sent,reservations=0,source="denim";
+  const fixture={OPENAI_API_KEY:"test",VELL_ENABLE_PAID_EDITS:"approved",VELL_TRIAL_MODE:"single-test",
+    BUCKET:{get:()=>env.BUCKET.get(source),put:async()=>{}},
+    DB:{prepare:sql=>({bind:()=>({run:async()=>{},first:()=>{
+      if(sql.includes("approved_ms"))return {approved_ms:1};
+      if(sql.includes("RETURNING"))reservations++;
+      return {id,profile:"tee",mime:"image/webp"};
+    }})})}};
   const run=request=>qualityExperiment(request,fixture,"owner",texture);
-  const proof=await (await run(new Request(url+"preflight&architecture=direct-b"))).json();
-  assert.equal(proof.dryRunOnly,true);
-  assert.equal(proof.fingerprint,(await build("direct-b")).fingerprint);
-  for(const [architecture,status] of [["direct-b",423],["legacy",409]]){
-    const request=new Request(url+"dispatch",{method:"POST",headers:{Origin:"https://engine.example"},
-      body:JSON.stringify({confirmation:"I approve one paid image edit",ceilingCents:50,model:proof.fields.model,architecture,fingerprint:proof.fingerprint})});
-    assert.equal((await run(request)).status,status);
+  const mock=t.mock.method(globalThis,"fetch",async(path,options)=>{
+    if(path.endsWith("/models"))return Response.json({data:[{id:"gpt-image-2.6-sunburst"}]});
+    sent=options.body;
+    return Response.json({data:[{b64_json:"iVBORw0KGgo="}]});
+  });
+  const proof=await (await run(new Request(url+"preflight"))).json();
+  assert.equal(proof.dryRunOnly,false);
+  const approval={confirmation:"I approve one paid image edit",ceilingCents:50,model:proof.fields.model,
+    architecture:proof.architecture,fingerprint:proof.fingerprint};
+  const dispatch=changes=>run(new Request(url+"dispatch",{method:"POST",headers:{Origin:"https://engine.example"},
+    body:JSON.stringify({...approval,...changes})}));
+  const form=new FormData();
+  for(const [k,v] of Object.entries({stage:"compile",category:"shirt",modelId:"male",model:approval.model,consent:"yes",preflight:"yes"}))form.set(k,v);
+  form.set("garment",await env.BUCKET.get("denim"),"source.webp");
+  form.set("garment",new Blob([form.get("garment")],{type:"image/webp"}),"source.webp");
+  const compile=()=>editGarment(new Request(url,{method:"POST",body:form,headers:{Origin:"https://engine.example","Content-Length":"1024"}}),fixture,"owner","test",texture);
+  assert.equal((await (await compile()).json()).fingerprint,approval.fingerprint);
+  form.delete("preflight");
+  assert.equal((await compile()).status,409);
+  assert.equal((await dispatch({architecture:"legacy"})).status,423);
+  assert.equal((await dispatch({fingerprint:"stale"})).status,409);
+  source="street";
+  assert.equal((await dispatch()).status,409);
+  assert.equal(mock.mock.callCount(),0);assert.equal(reservations,0);
+  source="denim";
+  assert.equal((await dispatch()).status,200);
+  assert.equal(reservations,1);
+  assert.deepEqual(Object.fromEntries([...sent].filter(([k])=>k!=="image[]")),proof.fields);
+  const expected=(await build()).body.getAll("image[]");
+  for(const [i,file] of sent.getAll("image[]").entries()){
+    assert.equal(file.name,expected[i].name);
+    assert.deepEqual(await file.arrayBuffer(),await expected[i].arrayBuffer());
   }
 });

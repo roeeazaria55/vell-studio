@@ -82,6 +82,7 @@ const GarmentEngine=(()=>{
   async function save({id,name,category,source,compiled}){
     if(!usableQuality(compiled?.quality)||compiled.characterId!=='male'||
       category!==(compiled.kind==='trousers'?'bottoms':'tops'))throw Error('A fitted VELL garment is required.');
+    if(compiled.kind!=='trousers'&&(!compiled.garmentOnly||!compiled.contract?.passed))throw Error('A verified fabric layer is required.');
     await checkComposition(compiled);
     compiled={...compiled,compositionChecked:true};
     const label=name.trim();
@@ -226,7 +227,7 @@ const GarmentEngine=(()=>{
     GarmentCompiler.mark('wardrobe manifest',started);
     const items=data.items.map(row=>{
       const category=row.kind==='trousers'?'bottoms':'tops';
-      const cut=row.kind==='sweatshirt'?{y:253,left:121,right:235,hand:319}:{y:254,left:122,right:233,hand:319};
+      const cut=row.kind==='sweatshirt'&&row.metadata.registration?.fitMethod!=='fabric-v1'?{y:253,left:121,right:235,hand:319}:{y:254,left:122,right:233,hand:319};
       return {...row,account:data.account,displayCategory:row.metadata.displayCategory||category,category,updatedAt:row.created,compiled:{...row.metadata,kind:row.kind,characterId:'male',rig:'vell-male-athletic-v1',quality:'passed',compositionChecked:true,garmentOnly:row.metadata.registration?.fitMethod==='fabric-v1',upperPlate:row.metadata.registration?.fitMethod!=='fabric-v1',cut}};
     });
     return {items,selection:data.selection,library:data.library,account:data.account,outfit:{...emptyOutfit(characterId),...(characterId==='male'?data.outfit:{})}};
@@ -242,6 +243,7 @@ const GarmentEngine=(()=>{
   }
   async function cloudSave({name,source,compiled}){
     if(compiled?.quality!=='passed'||compiled.characterId!=='male')throw Error('A fitted VELL garment is required.');
+    if(compiled.kind!=='trousers'&&(!compiled.garmentOnly||!compiled.contract?.passed))throw Error('A verified fabric layer is required.');
     await checkComposition(compiled);
     const form=new FormData();
     const metadata={anchors:compiled.anchors,occlusion:compiled.occlusion,registration:compiled.registration,

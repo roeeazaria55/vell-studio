@@ -37,7 +37,7 @@ if(new URLSearchParams(location.search).get('directfit')==='1'){
     for(const url of urls.splice(0))URL.revokeObjectURL(url);
     status.textContent='Processing locally…';
     const start=performance.now(),entries=[],kind=lab('dfKind').value;
-    const report={engine:'directfit-1',rig:DirectFit.rig,category:kind,providerCalls:0,quality:'rejected',failures:{}};
+    const report={engine:'directfit-2',rig:DirectFit.rig,category:kind,providerCalls:0,quality:'rejected',failures:{}};
     delete pair[kind];
     function add(name,blob){
       if(blob){addImage(entries,name,blob);show(name,blob)}
@@ -51,14 +51,9 @@ if(new URLSearchParams(location.search).get('directfit')==='1'){
         sourceHash:source?await QualityBundle.digest(await source.arrayBuffer()):null,outputHash:await QualityBundle.digest(await raw.arrayBuffer())});
       add('source',source);add('result',raw);add('fabric',fabric);
       add('rig',await (await fetch((await DirectFit.catalog('base')).src)).blob());
-      if(kind==='shirt'){
-        try{
-          const legacy=await GarmentCompiler.processStored(raw,kind);
-          add('legacy',legacy.blob);
-          for(const key of Object.keys(GarmentCompiler.bottoms))add('legacy-'+key,await GarmentCompiler.compose(legacy,key));
-        }catch(e){report.failures.legacy=e.message}
-      }
-      const layer=await DirectFit.register(raw,kind,fabric);
+      const selected=kind==='shirt'?(meta.profile||'tee'):kind;
+      report.contract=await compareContract(raw,selected);
+      const layer=await DirectFit.register(raw,kind,fabric,selected);
       add('registered-layer',layer.blob);add('alpha-mask',await alphaMask(layer.blob));
       Object.assign(report,{assetId:await QualityBundle.digest(await layer.blob.arrayBuffer()),anchors:layer.anchors,
         occlusion:{mode:'untucked',hands:'foreground'},trace:layer.trace,quality:layer.quality,scale:layer.scale});

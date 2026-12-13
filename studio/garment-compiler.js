@@ -14,7 +14,7 @@ const GarmentCompiler=(()=>{
   const profiles={
     tee:{name:'T-shirt',status:'experimental',kind:'shirt',sleeve:'short',width:595,seam:.34,hem:'straight',occlusion:'visible forearms'},
     polo:{name:'Polo',status:'France jersey benchmark',kind:'shirt',sleeve:'short',width:595,seam:.34,hem:'natural',occlusion:'visible forearms'},
-    tank:{name:'Tank top',status:'experimental',kind:'tank',sleeve:'none',width:595,seam:.29,hem:'natural',occlusion:'open armholes'},
+    tank:{name:'Tank top',status:'experimental',kind:'tank',sleeve:'none',width:410,seam:.29,hem:'natural',occlusion:'open armholes'},
     hoodie:{name:'Hoodie',status:'experimental',kind:'sweatshirt',sleeve:'long',width:620,seam:.36,hem:'banded',occlusion:'cuffs over wrists'},
     jacket:{name:'Jacket',status:'experimental',kind:'sweatshirt',sleeve:'long',width:620,seam:.37,hem:'open front',occlusion:'cuffs over wrists'}
   };
@@ -42,21 +42,12 @@ const GarmentCompiler=(()=>{
     return new Path2D(`M0 0H360V${y}H0Z M0 ${y}H${left}L${left-2} ${hand}H0Z M${right} ${y}H360V${hand}H${right+2}Z`);
   }
   async function fixture(kind){
-    const key=kind==='sweatshirt'?'lounge':'denim';
+    if(kind!=='shirt')throw Error('Only a short-sleeve fabric fixture is available');
     const canvas=surface(),ctx=canvas.getContext('2d');
-    ctx.scale(width/360,height/542);
-    ctx.clip(upperPath(cuts[key]));
-    // The fixture tank intentionally uses the original tee as an undershirt.
-    ctx.drawImage(await image(original(key)),0,0,360,542);
-    ctx.clearRect(0,0,360,82);
-    if(kind==='tank'){
-      ctx.save();
-      ctx.clip(new Path2D('M143 94L154 91Q161 117 180 118Q199 116 207 91L218 94Q214 134 229 153L222 247Q181 258 138 247L131 153Q146 130 143 94Z'));
-      ctx.filter='brightness(.29)';
-      ctx.drawImage(await image(original('denim')),0,0,360,542);
-      ctx.restore();
-    }
-    return {blob:await png(canvas),cut:cuts[key],upperPlate:true};
+    ctx.clip(new Path2D('M597 313 Q675 429 762 313 L970 383 1000 586 854 613 874 958 Q675 992 471 958 L505 613 363 586 385 379Z'));
+    ctx.drawImage(await image(original('denim')),0,0);
+    const contract=GarmentContract.requirePass(GarmentContract.inspect(ctx.getImageData(0,0,width,height)));
+    return {contract,blob:await png(canvas),cut:cuts.denim,garmentOnly:true,upperPlate:false,registration:{fitMethod:'fabric-v1'}};
   }
 
   function rejectFit(code,message){
@@ -117,127 +108,11 @@ const GarmentCompiler=(()=>{
     return {map,rows,top,bottom,left,right,background:flatten?'flat background removed':'source alpha'};
   }
 
-  async function restoreNeck(output){
-    const left=590,top=310,w=180,h=78;
-    const patch=output.getImageData(left,top,w,h);
-    const originalCtx=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
-    originalCtx.canvas.width=w;originalCtx.canvas.height=h;
-    const neutral=(data,i)=>data[i+3]>90&&Math.max(data[i],data[i+1],data[i+2])<180&&
-      Math.max(data[i],data[i+1],data[i+2])-Math.min(data[i],data[i+1],data[i+2])<26;
-    const center=(x,y)=>(y*w+x)*4;
-    // A gray mannequin cap over a dark hollow is different from a rendered neck.
-    const cap=center(90,12),hollow=center(90,40);
-    if(!neutral(patch.data,cap)||patch.data[cap]<62||
-      !neutral(patch.data,hollow)||patch.data[hollow]>40)return false;
-    const base=await image(original('base'));
-    originalCtx.drawImage(base,612,310,135,49,0,0,w,h);
-    const skin=originalCtx.getImageData(0,0,w,h).data;
-    for(let y=0;y<h;y++){
-      const middle=center(90,y);
-      if(!neutral(patch.data,middle))continue;
-      let a=90,b=90;
-      while(a>0&&neutral(patch.data,center(a-1,y)))a--;
-      while(b<w-1&&neutral(patch.data,center(b+1,y)))b++;
-      for(let x=a;x<=b;x++){
-        const i=center(x,y),mix=Math.min(1,(x-a+1)/3,(b-x+1)/3,(h-y)/7);
-        if(skin[i+3]<240)continue;
-        for(let c=0;c<3;c++)patch.data[i+c]=Math.round(patch.data[i+c]*(1-mix)+skin[i+c]*mix);
-      }
-    }
-    output.putImageData(patch,left,top);
-    return true;
-  }
-
-  async function extract(processed,kind,profile){
-    const source=await image(processed);
-    const raster=document.createElement('canvas'),scale=Math.min(1,1100/Math.max(source.width,source.height));
-    const w=raster.width=Math.round(source.width*scale),h=raster.height=Math.round(source.height*scale);
-    const ctx=raster.getContext('2d',{willReadFrequently:true});
-    ctx.drawImage(source,0,0,w,h);
-    source.close?.();
-    const pixels=ctx.getImageData(0,0,w,h);
-    const {map,rows,top,bottom,left,right,background}=isolate(pixels,w,h);
-    const span=right-left+1,depth=bottom-top+1;
-    const neck=rows[top+Math.round(depth*.035)],shoulders=rows[top+Math.round(depth*.20)];
-    const center=(neck.left+neck.right)/2,shoulderCenter=(shoulders.left+shoulders.right)/2;
-    if(depth<90||span/depth<.42||span/depth>1.68||
-       neck.count<5||shoulders.count<span*.48||Math.abs(center-shoulderCenter)>span*.14)
-      throw Error('Quality check failed: neck and shoulders cannot be registered to the VELL body.');
-    const centerHalf=Math.round(span*.105);
-    let hem=bottom;
-    for(;hem>top+depth*.49;hem--){
-      let body=0;
-      for(let x=Math.round(shoulderCenter)-centerHalf;x<=Math.round(shoulderCenter)+centerHalf;x++){
-        if(map[hem*w+x]===3)body++;
-      }
-      if(body>=centerHalf*1.75)break;
-    }
-    if(hem<=top+depth*.49)
-      throw Error('Quality check failed: the garment hem could not be located.');
-
-    // Retain only the main silhouette and its antialiased boundary.
-    for(let i=0;i<map.length;i++){
-      if(map[i]===3)continue;
-      const x=i%w;
-      const edge=(x>0&&map[i-1]===3)||(x<w-1&&map[i+1]===3)||map[i-w]===3||map[i+w]===3;
-      pixels.data[i*4+3]=edge&&!background.startsWith('flat')?Math.round(pixels.data[i*4+3]*.63):0;
-    }
-    ctx.putImageData(pixels,0,0);
-    const cut=kind==='sweatshirt'?cuts.lounge:cuts.denim;
-    const targetNeck=302,targetHem=Math.round(cut.y*height/542)+3;
-    const sx=(profile?.width||(kind==='sweatshirt'?620:595))/span, sy=(targetHem-targetNeck)/(hem-top);
-    if(sx/sy<.66||sx/sy>1.65)
-      throw Error('Quality check failed: the registered silhouette would distort the garment.');
-    const x=680-center*sx;
-    const lowerScale=Math.min(sy*2.65,(cut.hand*height/542-34-targetHem)/Math.max(1,bottom-hem));
-    const layer=surface(),output=layer.getContext('2d',{willReadFrequently:true});
-    // Fit the collar/shoulder region separately and keep one mapping across the printed torso.
-    const seam=top+(hem-top)*(profile?.seam||.34);
-    const shoulderScale=profile?sy*Math.min(1.12,Math.max(.88,sx/sy)):sy;
-    const torsoStart=targetNeck+(seam-top)*shoulderScale;
-    const torsoScale=(targetHem-torsoStart)/(hem-seam);
-    const segments=profile?[[top,seam,targetNeck,shoulderScale],[seam,hem,torsoStart,torsoScale]]:[[0,hem,targetNeck-top*sy,sy]];
-    for(const [start,end,y,ratio] of segments)output.drawImage(raster,0,start,w,end-start,x,y,w*sx,(end-start)*ratio);
-    if(h>hem)output.drawImage(raster,0,hem,w,h-hem,x,targetHem,w*sx,(h-hem)*lowerScale);
-
-    // Trim torso overlap at the waistband while keeping the registered cuffs and hands.
-    output.globalCompositeOperation='destination-in';
-    const mask=surface(),maskCtx=mask.getContext('2d');
-    maskCtx.scale(width/360,height/542);
-    maskCtx.fill(upperPath({...cut,y:cut.y+2}));
-    output.drawImage(mask,0,0);
-    output.globalCompositeOperation='source-over';
-    const neckRestored=await restoreNeck(output);
-    const shoulderY=targetNeck+depth*.20*shoulderScale;
-    const final=output.getImageData(0,0,width,height).data;
-    let torso=0,foreground=0;
-    for(let y=310;y<1230;y++){
-      for(let x=350;x<1010;x++){
-        if(final[(y*width+x)*4+3]<160)continue;
-        foreground++;
-        if(x>=533&&x<827&&y>=490&&y<900)torso++;
-      }
-    }
-    if(torso<85_000||foreground<180_000||foreground>640_000)
-      throw Error(`Quality check failed: insufficient body coverage after registration (torso ${torso}, silhouette ${foreground} pixels).`);
-    return {
-      blob:await png(layer),cut,upperPlate:true,
-      anchors:{neck:[680,targetNeck],leftShoulder:[Math.round(x+shoulders.left*sx),Math.round(shoulderY)],
-        rightShoulder:[Math.round(x+shoulders.right*sx),Math.round(shoulderY)],waist:[Math.round(x+shoulderCenter*sx),targetHem],
-        chest:[Math.round(x+shoulderCenter*sx),Math.round(torsoStart+(targetHem-torsoStart)*.20)],
-        leftElbow:[Math.round(x+left*sx),Math.round(targetHem-(targetHem-torsoStart)*.24)],
-        rightElbow:[Math.round(x+right*sx),Math.round(targetHem-(targetHem-torsoStart)*.24)],
-        leftHand:[Math.round(x+left*sx),Math.round(targetHem+(bottom-hem)*lowerScale*.80)],
-        rightHand:[Math.round(x+right*sx),Math.round(targetHem+(bottom-hem)*lowerScale*.80)]},
-      registration:{profile:profile?.name||'Legacy',background,neckRestored,collarScale:shoulderScale,torsoScale,aspectScale:sx/torsoScale,sourceBounds:[left,top,right,bottom],hem,scale:[sx,sy,lowerScale],torso,foreground}
-    };
-  }
-
   // The neckline and shoulder fall are measured separately from the printed torso.
   // This path accepts transparent fabric, with anatomy supplied by the local rig.
   async function fitFabric(processed,profileId,{offsetX=0,offsetY=0,shoulderWidth=100,crewNeckContour,edgeRefinement=false}={}){
     const profile=profiles[profileId];
-    if(!profile||profile.sleeve!=='short')throw Error('Garment-only fitting is calibrated for short sleeves.');
+    if(!profile)throw Error('Unknown garment profile');
     if(!Number.isInteger(offsetX)||Math.abs(offsetX)>32||!Number.isInteger(offsetY)||Math.abs(offsetY)>32||
       !Number.isInteger(shoulderWidth)||shoulderWidth<90||shoulderWidth>110)throw Error('Fitting adjustment exceeds the calibrated range.');
     const source=await image(processed),raster=document.createElement('canvas');
@@ -246,6 +121,7 @@ const GarmentCompiler=(()=>{
     const ctx=raster.getContext('2d',{willReadFrequently:true});
     try{ctx.drawImage(source,0,0,w,h)}finally{source.close?.()}
     const pixels=ctx.getImageData(0,0,w,h);
+    if(!crewNeckContour)GarmentContract.requirePass(GarmentContract.inspect(pixels,profileId));
     const {map,rows,top,bottom,left,right,background}=isolate(pixels,w,h);
     if(background!=='source alpha')rejectFit('missing-alpha','Garment-only fitting requires transparent source fabric.');
     const depth=bottom-top+1,span=right-left+1;
@@ -328,19 +204,23 @@ const GarmentCompiler=(()=>{
 
     const cut=cuts.denim;
     const registeredAnatomy=Boolean(photoCollar&&edgeRefinement);
-    const targetNeck=(photoCollar&&!registeredAnatomy?380:372)+offsetY,targetShoulder=494+offsetY,targetHem=Math.round(cut.y*height/542)+8;
+    const targetNeck=(photoCollar&&!registeredAnatomy?380:372)+offsetY,targetHem=photoCollar?Math.round(cut.y*height/542)+8:995;
+    // A V-neck sits lower in the source. Keep a single vertical scale
+    // below the neckline so the chest artwork is never split or stretched.
+    const targetShoulder=photoCollar?494+offsetY:
+      targetNeck+(shoulderRow-neckline)*(targetHem-targetNeck)/(bottom+1-neckline);
     const targetCenter=680+offsetX,torsoScale=(targetHem-targetShoulder)/(bottom+1-shoulderRow);
     const shoulderScale=(targetShoulder-targetNeck)/(shoulderRow-neckline);
-    const sx=595/span*shoulderWidth/100;
+    const sx=profile.width/span*shoulderWidth/100;
     const nativeStart=targetNeck-(neckline-top)*shoulderScale;
-    const start=registeredAnatomy?Math.max(312,nativeStart):nativeStart;
+    const start=(!photoCollar||registeredAnatomy)?Math.max(312,nativeStart):nativeStart;
     const collarScale=(targetNeck-start)/(neckline-top);
     if([collarScale,shoulderScale,torsoScale].some(ratio=>sx/ratio<.60||sx/ratio>1.72))
       rejectFit('stretch-limit','Quality check failed: the required stretch exceeds the fitting limit.');
     const output=surface(),out=output.getContext('2d');
     if(start<312)rejectFit('face-occlusion','Quality check failed: the garment would cover the protected face.');
     const x=targetCenter-center*sx;
-    if(registeredAnatomy){
+    if(!photoCollar||registeredAnatomy){
       out.drawImage(raster,0,top,w,neckline-top,x,start,w*sx,targetNeck-start);
       out.drawImage(raster,0,neckline,w,shoulderRow-neckline,x,targetNeck,w*sx,targetShoulder-targetNeck);
     }else out.drawImage(raster,0,top,w,shoulderRow-top,x,start,w*sx,targetShoulder-start);
@@ -354,9 +234,10 @@ const GarmentCompiler=(()=>{
       output.width=0;
       rejectFit('coverage','Quality check failed: the fitted fabric has a torso gap or covers the collar opening.');
     }
+    const contract=GarmentContract.requirePass(GarmentContract.inspect(out.getImageData(0,0,width,height),profileId));
     let blob;
     try{blob=await png(output)}finally{output.width=0}
-    return {processed,blob,cut,kind:profile.kind,characterId:'male',rig,quality:photoCollar?'experimental':'passed',garmentOnly:true,upperPlate:false,registeredAnatomy,
+    return {processed,blob,cut,contract,kind:profile.kind,characterId:'male',rig,quality:photoCollar?'experimental':'passed',garmentOnly:true,upperPlate:false,registeredAnatomy,
       anchors:{neck:[targetCenter,targetNeck],leftShoulder:[Math.round(x+shoulder.left*sx),targetShoulder],
         rightShoulder:[Math.round(x+shoulder.right*sx),targetShoulder],waist:[targetCenter,targetHem]},
       registration:{profile:profile.name,fitMethod:registeredAnatomy?'experimental-crew-neck-matte-v2':photoCollar?'experimental-crew-neck-v1':'fabric-v1',sourceBounds:[left,top,right,bottom],neckline,
@@ -562,10 +443,11 @@ const GarmentCompiler=(()=>{
       }
     }
     raster.width=0;
+    const contract=GarmentContract.requirePass(GarmentContract.inspect(out.getImageData(0,0,width,height),'trousers'));
     let blob;
     try{blob=await png(output)}finally{output.width=0}
     const sourceLeg=(pair,y)=>pair.map(a=>[a.x,y]);
-    return {blob,processed:photo,cut:target,kind:'trousers',characterId:'male',rig,quality:stance?'benchmark-only':'passed',
+    return {blob,contract,processed:photo,cut:target,kind:'trousers',characterId:'male',rig,quality:stance?'benchmark-only':'passed',
       anchors:{waist:[center,top],knees:sourceLeg(knees,knee),ankles:sourceLeg(ankles,ankle)},
       occlusion:{hips:true,legs:true,shoes:'denim'},
       registration:{fitMethod:stance?'trousers-stance-lab-v2':'trousers-v1',background,sourceBounds:[left,top,right,bottom],split,largestInteriorGap:gap,scales:[sx,...scales],legOffset,...(stance?{legScale,kneeOffset,shear,fittedY,seamSlopes}:{})}};
@@ -593,7 +475,7 @@ const GarmentCompiler=(()=>{
     if(!Object.hasOwn(tops,kind))throw Error('Choose a supported top');
     const profile=profileId?profiles[profileId]:null;
     if(profileId&&!profile)throw Error('Unknown garment profile');
-    const layer=await extract(processed,profile?.kind||kind,profile);
+    const layer=await fitFabric(processed,profileId||({shirt:'tee',tank:'tank',sweatshirt:'hoodie'})[kind]);
     return {processed,...layer,kind,characterId:'male',rig,
       occlusion:{headLocked:true,waist:layer.cut.y,handEnd:layer.cut.hand,upper:layer.cut},quality:'passed'};
   }
@@ -610,6 +492,10 @@ const GarmentCompiler=(()=>{
     const form=new FormData();
     for(const [key,value] of Object.entries({stage:'compile',category:kind,consent:'yes',modelId:'male',model:'gpt-image-2.6-sunburst'}))form.set(key,value);
     form.set('garment',source);
+    form.set('preflight','yes');
+    const proof=await (await fetch('/api/garments/edit',{method:'POST',body:form})).json();
+    if(!GarmentContract.approve(proof,'Approve one paid image edit (estimated $0.16)?'))throw Error('Edit cancelled');
+    form.delete('preflight');form.set('fingerprint',proof.fingerprint);
     const response=await fetch('/api/garments/edit',{method:'POST',body:form});
     if(!response.ok){
       const failure=await response.json();
@@ -701,7 +587,7 @@ const GarmentCompiler=(()=>{
       shadow.addColorStop(0,'rgba(20,12,8,.22)');
       shadow.addColorStop(.45,'rgba(20,12,8,.09)');
       shadow.addColorStop(1,'rgba(20,12,8,0)');
-      // The upper plate supplies the hands. Keep the contact shadow within the trousers.
+      // Keep the contact shadow within the trousers.
       ctx.fillStyle=shadow;
       ctx.fillRect(target.left,target.y-2,target.right-target.left,11);
       ctx.restore();
