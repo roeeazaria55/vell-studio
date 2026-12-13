@@ -61,5 +61,5 @@ const FixedGarmentRig=(()=>{
       ctx.drawImage(matte,0,0,360,drawHeight);
     }
   }
-  return {draw};
+  return {draw,registeredSkin};
 })();

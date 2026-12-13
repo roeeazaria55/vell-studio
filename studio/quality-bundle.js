@@ -65,5 +65,44 @@ const QualityBundle=(()=>{
     const manifest=new Blob([JSON.stringify({format:'vell-qa-bundle-v1',...metadata,files},null,2)+'\n'],{type:'application/json'});
     return archive([...evidence,{name:'manifest.json',blob:manifest}]);
   }
-  return {prepare};
+  // Only our bounded store-only ZIP dialect. Never extract paths or render HTML.
+  async function read(zip){
+    if(zip.size>81*1024*1024)throw Error('Bundle too large');
+    const data=new DataView(await zip.arrayBuffer()),entries=new Map();
+    let offset=0;
+    while(data.getUint32(offset,true)===0x04034b50){
+      const size=data.getUint32(offset+18,true),length=data.getUint16(offset+26,true);
+      const start=offset+30+length;
+      if(entries.size>=64||data.getUint32(offset+6,true)||data.getUint16(offset+28,true)||
+         start+size>zip.size||size!==data.getUint32(offset+22,true))throw Error('Unsupported ZIP entry');
+      const name=new TextDecoder().decode(new Uint8Array(data.buffer,offset+30,length));
+      if(!/^[a-z0-9][a-z0-9._-]{0,99}$/.test(name)||entries.has(name))throw Error('Invalid evidence name');
+      const bytes=new Uint8Array(data.buffer,start,size);
+      if(crc32(bytes)!==data.getUint32(offset+14,true))throw Error('Corrupt evidence');
+      entries.set(name,bytes);
+      offset=start+size;
+    }
+    const manifest=entries.get('manifest.json');
+    if(!manifest||manifest.length>100000||data.getUint32(offset,true)!==0x02014b50)throw Error('Missing bundle manifest');
+    const meta=JSON.parse(new TextDecoder().decode(manifest)),images={};
+    if(meta.format!=='vell-qa-bundle-v1'||meta.files.length!==entries.size-1)throw Error('Unsupported evidence format');
+    entries.delete('manifest.json');
+    for(const {name,type,size,sha256} of meta.files){
+      const bytes=entries.get(name);
+      if(!bytes||bytes.length!==size||await digest(bytes)!==sha256)throw Error('Evidence hash mismatch');
+      entries.delete(name);
+      const role=/^(source|result|fabric)\.(png|webp|jpg)$/.exec(name)?.[1];
+      if(role){
+        if(images[role]||!['image/png','image/jpeg','image/webp'].includes(type))throw Error('Invalid image entry');
+        images[role]=new Blob([bytes],{type});
+      }
+    }
+    if(!images.result)throw Error('Missing provider result');
+    return {...images,meta};
+  }
+  async function digest(bytes){
+    const hash=await crypto.subtle.digest('SHA-256',bytes);
+    return Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('');
+  }
+  return {prepare,read,digest};
 })();

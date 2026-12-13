@@ -9,10 +9,22 @@
 <script defer src="/studio/garment-engine.js"></script>
 <script defer src="/studio/quality-bundle.js"></script>
 <script defer src="/studio/quality-lab.js"></script>
+<script defer src="/studio/directfit.js"></script>
+<script defer src="/studio/directfit-lab.js"></script>
 <script defer src="/studio/quality-plan.js"></script>
 <main>
   <a href="/preview">Back to VELL</a>
   <h1>Garment Quality Lab</h1>
+  <details hidden id="directfit"><summary>DirectFit · local replay only</summary>
+    <p>Use the selected stored case or a VELL evidence ZIP. For a dressed output, provide a matching fabric-only alpha PNG. No edits or wardrobe saves.</p>
+    <label>Evidence ZIP <input type="file" accept=".zip" id="dfZip"></label>
+    <label>Fabric mask <input type="file" accept="image/png" id="dfMask"></label>
+    <label>Layer <select id="dfKind"><option>shirt</option><option>trousers</option></select></label>
+    <button id="dfReplay">Compare locally</button>
+    <button id="dfExport" disabled>Export comparison</button>
+    <pre id="dfStatus" role="status"></pre>
+    <div id="dfGallery" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))"></div>
+  </details>
   <p>Review stored garments at full resolution. Fitting runs in this browser.</p>
   <details id="storedExperiments" open><summary>Experiment cases</summary>
     <p id="trialBudget"></p>
