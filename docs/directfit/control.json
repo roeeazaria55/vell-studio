@@ -1,0 +1,162 @@
+{
+  "format": "vell-qa-bundle-v1",
+  "engine": "directfit-1",
+  "rig": "vell-male-athletic-v1",
+  "category": "shirt",
+  "providerCalls": 0,
+  "quality": "rejected",
+  "failures": {
+    "street": "Incompatible waistband",
+    "visual": "Sleeve gap in control"
+  },
+  "model": "catalog-control",
+  "promptVersion": null,
+  "usage": null,
+  "providerRequestId": null,
+  "caseId": null,
+  "ownerId": null,
+  "sourceHash": "337a79ade5e1115e12307986b5191d3431b78e7be89c28a31a392f218d05dae8",
+  "outputHash": "337a79ade5e1115e12307986b5191d3431b78e7be89c28a31a392f218d05dae8",
+  "assetId": "337a79ade5e1115e12307986b5191d3431b78e7be89c28a31a392f218d05dae8",
+  "anchors": [
+    [
+      500,
+      410
+    ],
+    [
+      860,
+      410
+    ],
+    [
+      680,
+      760
+    ]
+  ],
+  "occlusion": {
+    "mode": "untucked",
+    "hands": "foreground"
+  },
+  "trace": [
+    "raw_received",
+    "registration_passed",
+    "technical_validation_passed",
+    "visual_review_pending",
+    "rejected"
+  ],
+  "scale": 1,
+  "compositions": [
+    {
+      "shirt": "337a79ade5e1115e12307986b5191d3431b78e7be89c28a31a392f218d05dae8",
+      "trousers": "denim"
+    },
+    {
+      "shirt": "337a79ade5e1115e12307986b5191d3431b78e7be89c28a31a392f218d05dae8",
+      "trousers": "night"
+    }
+  ],
+  "localMs": 3080,
+  "files": [
+    {
+      "name": "source.png",
+      "type": "image/png",
+      "size": 611026,
+      "sha256": "337a79ade5e1115e12307986b5191d3431b78e7be89c28a31a392f218d05dae8"
+    },
+    {
+      "name": "result.png",
+      "type": "image/png",
+      "size": 611026,
+      "sha256": "337a79ade5e1115e12307986b5191d3431b78e7be89c28a31a392f218d05dae8"
+    },
+    {
+      "name": "rig.webp",
+      "type": "image/webp",
+      "size": 139518,
+      "sha256": "af4eb615597a7b8441b2cf07e4046aaa16537ab87b76901b62f5e326826701dd"
+    },
+    {
+      "name": "legacy.png",
+      "type": "image/png",
+      "size": 577372,
+      "sha256": "6d98f10ec8b338c6fa09d7dbba35115c00b688df6905accc49cb1b36525332f2"
+    },
+    {
+      "name": "legacy-denim.png",
+      "type": "image/png",
+      "size": 1440526,
+      "sha256": "0f645aa6217bdaa441e8ed7151441dd1574b09914e157b6cd067354f3a76a5b7"
+    },
+    {
+      "name": "legacy-night.png",
+      "type": "image/png",
+      "size": 1093577,
+      "sha256": "e12737539966c965dd6aef5bb1bda64cf24d18bd12144d96793a10ccd8013d85"
+    },
+    {
+      "name": "legacy-street.png",
+      "type": "image/png",
+      "size": 1276915,
+      "sha256": "a493843e0d410f0c01e92e9ba4adfcae435f983869fe6139873f3d0b1ab72acb"
+    },
+    {
+      "name": "registered-layer.png",
+      "type": "image/png",
+      "size": 611026,
+      "sha256": "337a79ade5e1115e12307986b5191d3431b78e7be89c28a31a392f218d05dae8"
+    },
+    {
+      "name": "alpha-mask.png",
+      "type": "image/png",
+      "size": 128895,
+      "sha256": "113b4223bab639c7aa5b57c638a0895ee044f9f7e5971d6f9760cd13a4de6361"
+    },
+    {
+      "name": "direct-denim.png",
+      "type": "image/png",
+      "size": 1621018,
+      "sha256": "54feaeee7842fda8c4839b013c5df111ec5ea432ff27ae8323e7e6d128e06417"
+    },
+    {
+      "name": "collar.png",
+      "type": "image/png",
+      "size": 77068,
+      "sha256": "6adf5de25d04f782f28debd6e9e90998b8cbbc6e0da5bb9a44eae3ea3287bd68"
+    },
+    {
+      "name": "shoulders.png",
+      "type": "image/png",
+      "size": 191303,
+      "sha256": "a4ea0d01839add850f4b74221c62493f7f98242f8e59fe819b36ed570957fe26"
+    },
+    {
+      "name": "logo.png",
+      "type": "image/png",
+      "size": 274559,
+      "sha256": "d26d6733791fbfd6d72f8e07fec641d67cd2dce44039b78fdf638d7cb1beaedc"
+    },
+    {
+      "name": "hands.png",
+      "type": "image/png",
+      "size": 307360,
+      "sha256": "b69fc365e4e75a80c26e2c772bb725616d5e8e0ead37565152e4af4c8620605e"
+    },
+    {
+      "name": "waist.png",
+      "type": "image/png",
+      "size": 223761,
+      "sha256": "fb5dabf282bf409d2f88acd823f9290cbf3e5fe85cfd5803dce14a352dd424ab"
+    },
+    {
+      "name": "hem.png",
+      "type": "image/png",
+      "size": 139562,
+      "sha256": "2f2d1d8e461e50b5a0a88c50eb62b7242dcd311e4343c98f1fd5d5f817bb7eff"
+    },
+    {
+      "name": "direct-night.png",
+      "type": "image/png",
+      "size": 1245394,
+      "sha256": "27c25c4fe129ed07e79c294002955330d24eafbe3843550b23bc9d6c253a048c"
+    }
+  ]
+}
