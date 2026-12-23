@@ -1,0 +1,24 @@
+[
+  {
+    "index": 0,
+    "added": 38,
+    "cpu_seconds": 0.22592030200000002
+  },
+  {
+    "index": 1,
+    "added": 55,
+    "cpu_seconds": 0.13647380600000014
+  },
+  {
+    "index": 2,
+    "added": 11,
+    "cpu_seconds": 0.14579348399999992
+  },
+  {
+    "index": 3,
+    "added": 177,
+    "cpu_seconds": 0.11950391299999996,
+    "extra": 471,
+    "missing": 1030
+  }
+]

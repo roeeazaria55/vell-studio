@@ -1,0 +1,30 @@
+{
+  "right": {
+    "missing": 261,
+    "transparent_output": 223,
+    "outside_body": 179,
+    "body_hidden": 44,
+    "front_intersections": 0,
+    "median_raw_rgb": [
+      2.0,
+      2.0,
+      2.0
+    ]
+  },
+  "left": {
+    "missing": 140,
+    "transparent_output": 123,
+    "outside_body": 65,
+    "body_hidden": 58,
+    "front_intersections": 0,
+    "median_raw_rgb": [
+      2.0,
+      2.0,
+      2.0
+    ]
+  },
+  "union": {
+    "extra": 472,
+    "missing": 605
+  }
+}

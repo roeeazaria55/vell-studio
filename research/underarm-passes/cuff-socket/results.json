@@ -1,0 +1,24 @@
+[
+  {
+    "shirt": 0,
+    "added": 0,
+    "cpu_seconds": 0.2226784000000004
+  },
+  {
+    "shirt": 1,
+    "added": 0,
+    "cpu_seconds": 0.13699240700000015
+  },
+  {
+    "shirt": 2,
+    "added": 0,
+    "cpu_seconds": 0.12311755099999999
+  },
+  {
+    "shirt": 3,
+    "added": 5,
+    "cpu_seconds": 0.14095186599999998,
+    "extra": 465,
+    "missing": 1196
+  }
+]
