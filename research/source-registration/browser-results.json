@@ -1,0 +1,18 @@
+{
+  "09B": {
+    "cycles": 504,
+    "cases": 48,
+    "median_ms": 94.84999999997672,
+    "p95_ms": 170.0849999999802,
+    "requests": 0,
+    "errors": []
+  },
+  "contour": {
+    "cycles": 504,
+    "cases": 48,
+    "median_ms": 83.59999999997672,
+    "p95_ms": 133.38500000002676,
+    "requests": 0,
+    "errors": []
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "sources": [
+    {
+      "id": 0,
+      "paired": true,
+      "rim_p95": 0.0,
+      "sleeve_endpoint_median_px": 13.0,
+      "sleeve_endpoint_p95_px": 33.0,
+      "decision": "geometry diagnostic only"
+    },
+    {
+      "id": 1,
+      "paired": true,
+      "rim_p95": 0.0,
+      "sleeve_endpoint_median_px": 2.0,
+      "sleeve_endpoint_p95_px": 5.0,
+      "decision": "geometry diagnostic only"
+    },
+    {
+      "id": 2,
+      "paired": true,
+      "rim_p95": 0.0,
+      "sleeve_endpoint_median_px": 11.0,
+      "sleeve_endpoint_p95_px": 34.0,
+      "decision": "geometry diagnostic only"
+    },
+    {
+      "id": 3,
+      "paired": true,
+      "rim_p95": 299.4423979192649,
+      "decision": "unreliable backdrop or cropped source"
+    }
+  ],
+  "fold": {
+    "positive_count": 230,
+    "exterior_count": 256,
+    "positive_rgb_also_seen_in_exterior": 177,
+    "equal_prior_empirical_rgb_error_floor": 0.18243885869565218
+  },
+  "cpu_seconds": 0.9916882390000001
+}
