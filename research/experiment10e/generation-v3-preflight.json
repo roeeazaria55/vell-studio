@@ -1,0 +1,34 @@
+{
+  "state": "prepared-not-authorized-not-dispatched",
+  "apiCalls": 0,
+  "attemptLimitAfterApproval": 1,
+  "retries": 0,
+  "estimateUSD": 0.043,
+  "previousActualEstimatedUSD": 0.042212,
+  "model": "gpt-image-2.6-sunburst",
+  "parentRequestSHA256": "f76b3f8c078806b65b49726ab0dbabe6d881570c337005d62342f78593887eef",
+  "changedFields": [
+    "prompt"
+  ],
+  "files": {
+    "input-black.png": "af0b1073e536a15381455f25c5f91ac2531d3c7f1409d4e6d20e5577065ef1de",
+    "bodyAlpha.png": "767ed9b64686fc8ff1da010fce9d3b09dfd4da37c3c1414e1bd40f29422c3c8c",
+    "input-gray.png": "2ed28e59629d81b9b5ee8c61794b1aaf0669e512c173e376db4d28cb635b61ec",
+    "product.jpg": "c8c8e3f3fd6ea478d642e5a62f6ad48a5401fafeb11e7c24af341d3aef59bd35",
+    "upperMask.png": "07973e1305dbd66a284c481641eb55271f1fc7959dadfe0bfc1fd5eafb69f2d7"
+  },
+  "oldFitClause": "For this try-on the requested styling is regular, moderately close to the fixed adult torso, not oversized. Keep the shoulder seams near the natural shoulder points and avoid excess width at the upper chest and sleeves; preserve the authentic product cut, neckline, sleeve length and natural hem. Fabric follows the body's contours with moderate natural ease, not stretched or skin-tight. Preserve the print and all exact Hebrew lettering, artwork dimensions relative to the shirt, and original folds and texture. Do not change the anatomy or camera to achieve the fit. Keep the existing uniform neutral light-gray background.",
+  "newFitClause": "For this try-on use a natural regular athletic fit, not oversized and not slim or compression-tight. Preserve the authentic product cut: a modest amount of ease across the chest, a relaxed but neat sleeve opening, and natural shoulder seams at the wearer's shoulder points. Let the fabric follow the torso with soft gravity-driven folds and a modest gap at the waist; do not pull the garment taut, taper it excessively, or shorten it. Keep the original full T-shirt body length and natural untucked hem reaching the upper hip and overlapping the waistband, never a cropped or tucked silhouette. Keep the original sleeve length and collar shape, print, exact Hebrew lettering, original artwork proportions, colour and texture. Do not change the fixed anatomy, camera, scale, lighting or existing uniform neutral light-gray background to achieve fit.",
+  "fields": {
+    "model": "gpt-image-2.6-sunburst",
+    "n": "1",
+    "quality": "medium",
+    "complexity": "high",
+    "size": "704x1536",
+    "background": "opaque",
+    "output_format": "png",
+    "prompt": "Edit image 1 in place. Dress this exact adult model in only the product shown in image 2, a short-sleeve T-shirt. Respect its intended ease, shoulder seam, sleeve length, neckline, print, lettering, artwork and natural hem. Leave shorts and shoes unchanged except where overlapped by fabric. Reproduce the exact product color, texture, details and cut. Fit fabric to the fixed anatomy with realistic gravity, folds and matching studio light. For this try-on use a natural regular athletic fit, not oversized and not slim or compression-tight. Preserve the authentic product cut: a modest amount of ease across the chest, a relaxed but neat sleeve opening, and natural shoulder seams at the wearer's shoulder points. Let the fabric follow the torso with soft gravity-driven folds and a modest gap at the waist; do not pull the garment taut, taper it excessively, or shorten it. Keep the original full T-shirt body length and natural untucked hem reaching the upper hip and overlapping the waistband, never a cropped or tucked silhouette. Keep the original sleeve length and collar shape, print, exact Hebrew lettering, original artwork proportions, colour and texture. Do not change the fixed anatomy, camera, scale, lighting or existing uniform neutral light-gray background to achieve fit. Preserve identity, hair, face, neck, proportions, pose, hands, feet, camera, scale, coordinates and uniform neutral light-gray background. Keep hands in front. Do not reshape the wearer or add accessories. Restrict edits to the transparent mask area. Output one complete photorealistic dressed full frame."
+  },
+  "requiresNewOwnerApproval": true,
+  "referencePolicy": "R5 is evaluation-only; no manual masks or newly generated images as inputs"
+}
