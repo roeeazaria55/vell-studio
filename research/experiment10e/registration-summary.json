@@ -1,0 +1,11 @@
+{
+  "source": "10D historical measurements from immutable archived inputs + v2 result; new independent stress cases above",
+  "historical_count": 9,
+  "historical_masked_pass": 9,
+  "historical_unmasked_pass": 7,
+  "stress_valid": 5,
+  "stress_valid_pass": 5,
+  "stress_negative": 8,
+  "stress_negative_rejected": 8,
+  "source_original_gate_unchanged": true
+}
