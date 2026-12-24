@@ -1,0 +1,96 @@
+[
+  {
+    "name": "levis",
+    "category": "upper",
+    "background": "black",
+    "raw": "historical/levis/raw.png",
+    "rawSHA256": "a9d095446c7ef141d7a29cb4a079be10631b8ccf8cb98eac693d20135482e19c",
+    "job": "levis",
+    "source": "historical/levis/product.jpg",
+    "sourceSHA256": "f4bf4fcc68523b8c5f826e39fe1a4cfb758474dc46c47a0431a58f33f5f764e4"
+  },
+  {
+    "name": "adidas",
+    "category": "upper",
+    "background": "black",
+    "raw": "historical/adidas/raw.png",
+    "rawSHA256": "7f22409aa8c71c34699a796c05b5649062e88fa25848773ad6563895d8a19dcf",
+    "job": "adidas",
+    "source": "historical/adidas/product.jpg",
+    "sourceSHA256": "6fc5059bf17fa7282034a40efe8857d8e9ec6f3fc6d1643e986ccd1217e5131d"
+  },
+  {
+    "name": "bayern",
+    "category": "upper",
+    "background": "black",
+    "raw": "historical/bayern/raw.png",
+    "rawSHA256": "ea6e15b041be83c4a9ae842467ea2302701ecd4ff7dea1a5f22a6703f2ad2688",
+    "job": "bayern",
+    "source": "historical/bayern/product.jpg",
+    "sourceSHA256": "9db90493e7ae82c5f0a386f8cbe5f3e116aefc6d9f3897205407c2f04ceaa124"
+  },
+  {
+    "name": "unit150-black",
+    "category": "upper",
+    "background": "black",
+    "raw": "historical/unit150-black/raw.png",
+    "rawSHA256": "ba56ee2bb2951c53b3de70a7572f7c67e61b3a817bbb671d7304c50af86837af",
+    "job": null
+  },
+  {
+    "name": "unit150-gray",
+    "category": "upper",
+    "background": "gray",
+    "raw": "historical/unit150-gray/raw.png",
+    "rawSHA256": "a2d6392447189c44c363f77ddd02e50e49f73da95ed38f57cd32694517a28d85",
+    "job": null
+  },
+  {
+    "name": "v2",
+    "category": "upper",
+    "background": "gray",
+    "raw": "historical/v2/raw.png",
+    "rawSHA256": "d426bad2654aecc1d43e594d4811f37c016f610dda59f6a67061d736a2adac55",
+    "job": null
+  },
+  {
+    "name": "v3",
+    "category": "upper",
+    "background": "gray",
+    "raw": "historical/v3/raw.png",
+    "rawSHA256": "d15b1e9937469c4ddf017ac461e1f0210b7dabe6f1fddfc4efb5b2e1d5112fe8",
+    "job": "v3",
+    "source": "historical/v3/product.jpg",
+    "sourceSHA256": "c8c8e3f3fd6ea478d642e5a62f6ad48a5401fafeb11e7c24af341d3aef59bd35"
+  },
+  {
+    "name": "505",
+    "category": "lower",
+    "background": "black",
+    "raw": "historical/505/raw.png",
+    "rawSHA256": "f1d9dc34e6ab61fc3d4828fd881bf725bafa5a2a1bcf037a1c0f97b1a71526fd",
+    "job": "505-protected",
+    "source": "historical/505/product.jpg",
+    "sourceSHA256": "d6ce24b9d35936ccd6471ff3521436eb1e4293d25322b00dab9a2abaeb265fd1"
+  },
+  {
+    "name": "naoki",
+    "category": "lower",
+    "background": "black",
+    "raw": "historical/naoki/raw.png",
+    "rawSHA256": "a363074b7f48d79176777045d96fe8f6fa5f186b0eb6e2a9dda21b783f730968",
+    "job": "naoki-protected",
+    "source": "historical/naoki/product.jpg",
+    "sourceSHA256": "da5d74bb0bc672f16140adf863c130670500ed61460af4901cecc2c4918f1b4a"
+  },
+  {
+    "name": "cargo",
+    "category": "lower",
+    "background": "black",
+    "raw": "historical/cargo/raw.png",
+    "rawSHA256": "3c4a125667db7dc5130712aed0ebfa3c49a4bf5fc445d7f344f9586e8ee816a5",
+    "job": "cargo-protected",
+    "source": "historical/cargo/product.jpg",
+    "sourceSHA256": "e7a03413802c4d40c96aa4fa4b52a223db0f3c89d46746413d1f9d34d4f6c94e"
+  }
+]
