@@ -1,0 +1,29 @@
+{
+  "switches": 1000,
+  "combinations": 12,
+  "medianMs": 25.837601999999606,
+  "p95Ms": 35.965778999999884,
+  "maxMs": 72.61400400000093,
+  "deterministicMismatches": 0,
+  "masterProtectedRGBErrors": 0,
+  "masterFrontRGBErrors": 0,
+  "protectedOrFrontCompared": 273408,
+  "assetsUnchanged": true,
+  "networkCalls": 0,
+  "aiCalls": 0,
+  "frameHashes": {
+    "0:0": "ea76a3786d9ae01538d73afe79a7f976100578a6258b47d62c13e8fabc8bf519",
+    "0:1": "ebc586fed77c585d610e1b0796ec32ce750dcecfe4d427e686baa6794315c3ab",
+    "0:2": "64b968716a0206cdffce9949036bd0d2797be33854b186a08a635f477138b247",
+    "1:0": "d43449ecdc0882a466d67a07e1df72e1d52fa24cb232ffa7b14f2be6a7453bbb",
+    "1:1": "cd338e8965c21995d0169ded8098549b19048413ec50843afbebe7a693a69189",
+    "1:2": "18f9e8c27d622c2491e584dc52c8d5373ed6954348b4728a35c319145e7892e0",
+    "2:0": "43eaf48f3816dff8bcc69a75f1b7688e0f054f4dd05a6ec4168f2a1ad4aa5196",
+    "2:1": "82a3302fa693f15c522bab41d242733d2b9d44fa00496b007fbd415981e3d0bb",
+    "2:2": "3a7e333653fe3736d8fcc55918bbe7217be9b3cb6795182179eba5e2154b627d",
+    "3:0": "6c5a3501c60cbb26b806567570b86749101c7f67337b81bae05320f5d0c10663",
+    "3:1": "1dc069cdbada16fa50510c024f6e003b4572f99cbe4cab160dad8813902ff9d5",
+    "3:2": "6a19e9307fa8e8c166d189c17bbbb8a395151e5376c380ec845f2f7db50df403"
+  },
+  "note": "CPU local, not browser or real phone; no new items yet."
+}
