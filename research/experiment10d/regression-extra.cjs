@@ -1,0 +1,10 @@
+const fs=require('fs'),vm=require('vm'),zlib=require('zlib'),crypto=require('crypto'),{performance}=require('perf_hooks');
+const dir='site/dist',f=fs.readFileSync(dir+'/engine.js','utf8'),{files,W,H,N,mix}=vm.runInNewContext(f+';({files,W,H,N,mix})',{Uint8Array,Uint8ClampedArray});
+const load=p=>new Uint8Array(zlib.gunzipSync(fs.readFileSync(p))),hash=b=>crypto.createHash('sha256').update(b).digest('hex');
+const mem=Object.fromEntries(files.map(k=>[k,load(dir+'/'+k+'.bin')])),tops=[0,1,2,4].map(i=>[load(dir+'/upper/'+i+'/E2.bin'),load(dir+'/upper/'+i+'/AR2hide.bin')]),lowers=[[mem['auto.png'],mem['autoOcc.png']],...['newlower','blindlower'].map(k=>[load(dir+'/'+k+'/layer.bin'),load(dir+'/'+k+'/occlusion.bin')])];
+let front=mem['front.png'],master=mem['master.webp'],protected=load('../tenb/dist/protected.png.bin'),assetList=[...Object.values(mem),...tops.flat(),...lowers.flat()];const before=assetList.map(hash);
+let expected={},times=[],bad=0,prErrors=0,prChecked=0,protectedFrontErrors=0;
+function compose(i,j){return mix({...mem,'Ideal.png':tops[i][0],'teeOcc.png':tops[i][1],'auto.png':lowers[j][0],'autoOcc.png':lowers[j][1]},1)}
+for(let i=0;i<4;i++)for(let j=0;j<3;j++){const r=compose(i,j);expected[i+':'+j]=hash(r);for(let p=0;p<N;p++)if(front[p]||protected[p]){const k=4*p;prChecked++;const neq=[0,1,2].some(c=>r[k+c]!==master[k+c]);if(neq&&front[p])protectedFrontErrors++;if(neq&&protected[p])prErrors++}}
+for(let k=0;k<504;k++){let i=k%4,j=Math.floor(k/4)%3,t=performance.now(),r=compose(i,j);times.push(performance.now()-t);if(hash(r)!==expected[i+':'+j])bad++}
+times.sort((a,b)=>a-b);let o={candidate:'0,1,2,grayUnit150',switches:504,p95Ms:times[478],medianMs:times[252],maxMs:times.at(-1),deterministicMismatches:bad,masterProtectedRGBComparisonErrors:prErrors,masterFrontRGBComparisonErrors:protectedFrontErrors,frontOrProtectedPixelsCompared:prChecked,assetsUnchanged:before.every((h,i)=>h===hash(assetList[i])),noAI:true,noNetwork:true,frameHashes:expected};fs.writeFileSync('regression-extra.json',JSON.stringify(o,null,2));console.log(o);
