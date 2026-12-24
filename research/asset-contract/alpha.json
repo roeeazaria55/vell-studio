@@ -1,0 +1,26 @@
+{
+  "raw_modes": [
+    "RGB",
+    "RGB",
+    "RGB",
+    "RGB"
+  ],
+  "rgb_222_inside_reference": 137,
+  "rgb_222_outside_reference": 846,
+  "black": [
+    2.0,
+    2.0
+  ],
+  "white": [
+    2.0,
+    129.5
+  ],
+  "recovered_same_scene": [
+    1.0,
+    0.5
+  ],
+  "wrong_if_foregrounds_swapped": [
+    0.5,
+    1.0
+  ]
+}

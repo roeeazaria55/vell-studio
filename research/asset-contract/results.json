@@ -1,0 +1,13 @@
+{
+  "examined": 82470,
+  "distinct": 3,
+  "switches": 504,
+  "p95": 110.15499999999294,
+  "median": 42.25,
+  "switch_requests": 0,
+  "reload_requests": 1,
+  "invalid_receipts_blocked": 10,
+  "whole_reload": true,
+  "mix_reload": true,
+  "stale_fit_blocked": true
+}

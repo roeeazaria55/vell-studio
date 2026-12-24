@@ -1,0 +1,60 @@
+<!doctype html><html lang="en"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>VELL · saved appearances</title><style>body{max-width:42rem;margin:auto;background:#19191b;color:#eee;font:16px system-ui;padding:1rem}button,select{font:inherit;padding:.5rem;margin:.2rem}canvas{display:block;height:53vh;max-width:100%;object-fit:contain;margin:auto}output{display:block;min-height:2rem}</style>
+<h1>Saved appearances</h1><label>Saved item <select id="items"></select></label><p id="mode"></p><canvas id="stage"></canvas><label>Trousers <select id="pants"></select></label><button id="wear">Wear combination</button><button id="original">Original look</button><button id="keep">Save this look</button><output id="status" role="status">Checking assets…</output>
+<script>/*ENGINE*/
+const manifest=/*MANIFEST*/;
+const el=id=>document.getElementById(id), cache=new Map(), originals=new Map();
+const key='vell.research.contract.v1';
+let shown=null;
+async function checked(id){
+ if(cache.has(id))return cache.get(id);
+ const obj=manifest.objects[id];if(!obj)throw Error('Missing asset');
+ const stored=Uint8Array.from(atob(obj.bytes),c=>c.charCodeAt(0));
+ const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',stored));
+ if(Array.from(hash,c=>c.toString(16).padStart(2,'0')).join('')!==id)throw Error('Asset verification failed');
+ const bytes=obj.gzip?new Uint8Array(await new Response(new Blob([stored]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()):stored;
+ cache.set(id,bytes);return bytes;
+}
+function allowed(item,lower){
+ const f=manifest.fit,g=manifest.garment,l=manifest.lowers[lower];
+ const saved=manifest.looks[item];
+ const receipt=saved?.fitId===manifest.fitId && (f.scope==='isolated-QA' ? saved.scope==='isolated-QA' :
+  f.scope==='owner' && f.ownerAccepted===true && f.checks.independentBoundary===true && f.checks.visual===true);
+ return receipt && !!l && f.rig===manifest.rig && f.version===manifest.version &&
+ f.source===g.source && f.layer===g.layer && f.appearance===g.appearance && f.source===manifest.looks[item].source &&
+ f.appearance===manifest.looks[item].appearance && f.allowedLowers.some(a=>a.layer===l.layer&&a.occlusion===l.occlusion) &&
+ ['reference','geometry','protected'].every(k=>f.checks[k]===true);
+}
+function select(item,lower,kind){
+ const look=manifest.looks[item],canvas=el('stage'),ctx=canvas.getContext('2d');
+ if(!look || (kind==='mix'&&!allowed(item,lower))){el('status').textContent='Independent fit unavailable. Original appearance is available.';return false}
+ if(kind==='mix'){
+  const m={};for(const [k,v] of Object.entries(manifest.base))m[k]=cache.get(v);
+  const trousers=manifest.lowers[lower];
+  Object.assign(m,{'Ideal.png':cache.get(manifest.garment.layer),'teeOcc.png':cache.get(manifest.fit.occlusion),'auto.png':cache.get(trousers.layer),'autoOcc.png':cache.get(trousers.occlusion)});
+  const out=mix(m,1);if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
+  ctx.putImageData(new ImageData(out,W,H),0,0);
+ }else{const im=originals.get(look.appearance);canvas.width=im.width;canvas.height=im.height;ctx.drawImage(im,0,0)}
+ shown={item,appearance:look.appearance,kind,lower:kind==='mix'?lower:null,fit:kind==='mix'?manifest.fitId:null,rig:manifest.rig,version:manifest.version};
+ el('items').selectedIndex=item;el('pants').selectedIndex=kind==='mix'?lower:0;
+ el('mode').textContent=kind==='mix'?'QA combination · manual reference only':'Archived original · whole look only';
+ el('status').textContent='Ready';return true;
+}
+async function start(){
+ for(const hash of Object.keys(manifest.objects))await checked(hash);
+ for(const look of manifest.looks){
+  if(!originals.has(look.appearance))originals.set(look.appearance,await createImageBitmap(new Blob([cache.get(look.appearance)])));
+  el('items').add(new Option(look.title));
+ }
+ for(const l of manifest.lowers)el('pants').add(new Option(l.name));
+ let saved;try{saved=JSON.parse(localStorage.getItem(key))}catch{}
+ const item=manifest.looks[saved?.item]?.appearance===saved?.appearance && saved? saved.item:0;
+ const recover=saved?.kind==='mix'&&saved.fit===manifest.fitId&&saved.rig===manifest.rig&&saved.version===manifest.version&&allowed(item,saved.lower);
+ select(item,recover?saved.lower:0,recover?'mix':'whole');
+ el('items').onchange=()=>select(el('items').selectedIndex,0,'whole');
+ el('original').onclick=()=>select(shown.item,0,'whole');
+ el('wear').onclick=()=>select(shown.item,el('pants').selectedIndex,'mix');
+ el('keep').onclick=()=>{try{localStorage.setItem(key,JSON.stringify(shown));el('status').textContent='Saved on this device'}catch{el('status').textContent='Save unavailable'}};
+}
+start().catch(e=>{el('status').textContent=e.message;for(const id of ['wear','original','keep'])el(id).disabled=true});
+</script></html>
