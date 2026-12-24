@@ -1,0 +1,10 @@
+const fs=require('fs'),vm=require('vm'),zlib=require('zlib'),crypto=require('crypto'),{performance}=require('perf_hooks');
+const dir='site/assets',f=fs.readFileSync('site/web/engine.js','utf8'),{files,W,H,N,mix}=vm.runInNewContext(f+';({files,W,H,N,mix})',{Uint8Array,Uint8ClampedArray}),load=p=>new Uint8Array(zlib.gunzipSync(fs.readFileSync(p))),hash=b=>crypto.createHash('sha256').update(b).digest('hex');
+const ids=['levis-white','adidas-black','bayern','unit150','levis505','naoki','cargo'],mem=Object.fromEntries(files.map(k=>[k,load(dir+'/'+k+'.bin')])),assets=ids.map(id=>[load(dir+'/garments/'+id+'/layer.bin'),load(dir+'/garments/'+id+'/occlusion.bin')]),before=assets.flat().map(hash);
+const protected=load('fixtures/protected.png.bin'),front=mem['front.png'],master=mem['master.webp'];
+const expected={},times=[];let bad=0;let errors=0,checked=0,frontErrors=0;fs.mkdirSync('frames',{recursive:true});
+function compose(i,j){let a=assets[i],b=assets[j+4];return mix({...mem,'Ideal.png':a[0],'teeOcc.png':a[1],'auto.png':b[0],'autoOcc.png':b[1]},1)}
+for(let i=0;i<4;i++)for(let j=0;j<3;j++){const r=compose(i,j);expected[i+':'+j]=hash(r);fs.writeFileSync('frames/'+i+'-'+j+'.rgba',r);for(let p=0;p<N;p++)if(front[p]||protected[p]){let k=4*p;checked++;if([0,1,2].some(c=>r[k+c]!==master[k+c])){if(protected[p])errors++;if(front[p])frontErrors++}}}
+for(let i=0;i<1000;i++){let u=i%4,l=Math.floor(i/4)%3,t=performance.now(),res=compose(u,l);times.push(performance.now()-t);if(hash(res)!==expected[u+':'+l])bad++}
+times.sort((a,b)=>a-b);const o={switches:1000,combinations:12,medianMs:times[500],p95Ms:times[949],maxMs:times.at(-1),deterministicMismatches:bad,masterProtectedRGBErrors:errors,masterFrontRGBErrors:frontErrors,protectedOrFrontCompared:checked,assetsUnchanged:before.every((x,i)=>x===hash(assets.flat()[i])),networkCalls:0,aiCalls:0,frameHashes:expected,note:'CPU local, not browser or real phone; no new items yet.'};
+fs.writeFileSync('reports/regression.json',JSON.stringify(o,null,2));console.log(o);
