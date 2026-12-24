@@ -1,0 +1,21 @@
+{
+  "passed": 15,
+  "tests": [
+    "private service requires runner secret",
+    "initial budget 3 / no paid dispatch",
+    "invalid image and cross-origin reject",
+    "stage one upper, retain image + SHA and no attempt",
+    "duplicate JPEG and category quota idempotent",
+    "two lower slots, third lower rejected",
+    "refresh/reopen durable state",
+    "favorite persistence and removal",
+    "remove and restore staged item, no attempt consumed",
+    "MCP reads stored photo bytes",
+    "reservation refuses absent approval and wrong hash",
+    "atomic reservation and duplicate dispatch prevented",
+    "rejected or uncertain result cannot enter wardrobe",
+    "service refuses invalid result or mismatched source",
+    "simulated successful processing accepts independently verified layer only after visual review"
+  ],
+  "mode": "in-memory SQLite and mock R2, zero API calls, no hosted user jobs"
+}
