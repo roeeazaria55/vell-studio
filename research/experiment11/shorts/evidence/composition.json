@@ -1,0 +1,16 @@
+{
+  "fixtureCombinations": 30,
+  "syntheticLowerCount": 6,
+  "realUpperCount": 5,
+  "switches": 500,
+  "p95Ms": 25.647903000000042,
+  "medianMs": 19.135075000000143,
+  "maxMs": 47.88798700000007,
+  "deterministicMismatches": 0,
+  "protectedOrFrontCompared": 683520,
+  "protectedOrFrontRGBErrors": 0,
+  "assetHashesUnchanged": true,
+  "aiCalls": 0,
+  "networkCalls": 0,
+  "note": "Synthetic fixture lowers only; CPU local, not actual wardrobe or real phone."
+}
