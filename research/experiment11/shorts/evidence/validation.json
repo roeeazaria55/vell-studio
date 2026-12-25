@@ -1,0 +1,487 @@
+[
+  {
+    "name": "light-denim",
+    "background": "black",
+    "shape": "standard",
+    "expected": "visual_review",
+    "quality": {
+      "stability": 1.0,
+      "area": 39690,
+      "anatomyPatch": 0,
+      "hidden": 0,
+      "uncertain": 0,
+      "changedClothPixels": 39690,
+      "backgroundMedian": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "bgTolerance": 6.0,
+      "skinChromaMedian": [
+        140.0,
+        146.0
+      ],
+      "crop": false,
+      "issues": [],
+      "bbox": [
+        228,
+        661,
+        458,
+        863
+      ]
+    },
+    "maskIoU": 1.0,
+    "extra": 0,
+    "missing": 0,
+    "pass": true,
+    "gateCorrect": true
+  },
+  {
+    "name": "blue-twill",
+    "background": "gray",
+    "shape": "standard",
+    "expected": "visual_review",
+    "quality": {
+      "stability": 1.0,
+      "area": 39690,
+      "anatomyPatch": 0,
+      "hidden": 0,
+      "uncertain": 0,
+      "changedClothPixels": 39690,
+      "backgroundMedian": [
+        199.0,
+        199.0,
+        199.0
+      ],
+      "bgTolerance": 6.0,
+      "skinChromaMedian": [
+        140.0,
+        146.0
+      ],
+      "crop": false,
+      "issues": [],
+      "bbox": [
+        228,
+        661,
+        458,
+        863
+      ]
+    },
+    "maskIoU": 1.0,
+    "extra": 0,
+    "missing": 0,
+    "pass": true,
+    "gateCorrect": true
+  },
+  {
+    "name": "dark-solid",
+    "background": "gray",
+    "shape": "standard",
+    "expected": "visual_review",
+    "quality": {
+      "stability": 1.0,
+      "area": 39690,
+      "anatomyPatch": 0,
+      "hidden": 0,
+      "uncertain": 0,
+      "changedClothPixels": 39470,
+      "backgroundMedian": [
+        199.0,
+        199.0,
+        199.0
+      ],
+      "bgTolerance": 6.0,
+      "skinChromaMedian": [
+        140.0,
+        146.0
+      ],
+      "crop": false,
+      "issues": [],
+      "bbox": [
+        228,
+        661,
+        458,
+        863
+      ]
+    },
+    "maskIoU": 1.0,
+    "extra": 0,
+    "missing": 0,
+    "pass": true,
+    "gateCorrect": true
+  },
+  {
+    "name": "light-solid",
+    "background": "gray",
+    "shape": "standard",
+    "expected": "visual_review",
+    "quality": {
+      "stability": 1.0,
+      "area": 39690,
+      "anatomyPatch": 0,
+      "hidden": 0,
+      "uncertain": 0,
+      "changedClothPixels": 39690,
+      "backgroundMedian": [
+        199.0,
+        199.0,
+        199.0
+      ],
+      "bgTolerance": 6.0,
+      "skinChromaMedian": [
+        140.0,
+        146.0
+      ],
+      "crop": false,
+      "issues": [],
+      "bbox": [
+        228,
+        661,
+        458,
+        863
+      ]
+    },
+    "maskIoU": 1.0,
+    "extra": 0,
+    "missing": 0,
+    "pass": true,
+    "gateCorrect": true
+  },
+  {
+    "name": "highcontrast-pattern",
+    "background": "gray",
+    "shape": "standard",
+    "expected": "visual_review",
+    "quality": {
+      "stability": 1.0,
+      "area": 39690,
+      "anatomyPatch": 0,
+      "hidden": 0,
+      "uncertain": 0,
+      "changedClothPixels": 39574,
+      "backgroundMedian": [
+        199.0,
+        199.0,
+        199.0
+      ],
+      "bgTolerance": 6.0,
+      "skinChromaMedian": [
+        140.0,
+        146.0
+      ],
+      "crop": false,
+      "issues": [],
+      "bbox": [
+        228,
+        661,
+        458,
+        863
+      ]
+    },
+    "maskIoU": 1.0,
+    "extra": 0,
+    "missing": 0,
+    "pass": true,
+    "gateCorrect": true
+  },
+  {
+    "name": "extended-hem",
+    "background": "gray",
+    "shape": "longer",
+    "expected": "visual_review",
+    "quality": {
+      "stability": 1.0,
+      "area": 48660,
+      "anatomyPatch": 0,
+      "hidden": 0,
+      "uncertain": 0,
+      "changedClothPixels": 39690,
+      "backgroundMedian": [
+        199.0,
+        199.0,
+        199.0
+      ],
+      "bgTolerance": 6.0,
+      "skinChromaMedian": [
+        140.0,
+        146.0
+      ],
+      "crop": false,
+      "issues": [],
+      "bbox": [
+        228,
+        661,
+        458,
+        902
+      ]
+    },
+    "maskIoU": 1.0,
+    "extra": 0,
+    "missing": 0,
+    "pass": true,
+    "gateCorrect": true
+  },
+  {
+    "name": "shorter-hem",
+    "background": "gray",
+    "shape": "shorter",
+    "expected": "visual_review",
+    "quality": {
+      "stability": 0.9963771453133156,
+      "area": 32453,
+      "anatomyPatch": 5062,
+      "hidden": 2056,
+      "uncertain": 119,
+      "changedClothPixels": 32408,
+      "backgroundMedian": [
+        199.0,
+        199.0,
+        199.0
+      ],
+      "bgTolerance": 6.0,
+      "skinChromaMedian": [
+        140.0,
+        146.0
+      ],
+      "crop": false,
+      "issues": [
+        "missing-master-shorts"
+      ],
+      "bbox": [
+        231,
+        661,
+        456,
+        863
+      ]
+    },
+    "maskIoU": 0.9867808831232859,
+    "extra": 429,
+    "missing": 0,
+    "pass": false,
+    "gateCorrect": false
+  },
+  {
+    "name": "dark-black-bg",
+    "background": "black",
+    "shape": "standard",
+    "expected": "reject",
+    "quality": {
+      "stability": 0.8068603827072998,
+      "area": 35275,
+      "anatomyPatch": 0,
+      "hidden": 4397,
+      "uncertain": 18,
+      "changedClothPixels": 35275,
+      "backgroundMedian": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "bgTolerance": 6.0,
+      "skinChromaMedian": [
+        140.0,
+        146.0
+      ],
+      "crop": false,
+      "issues": [
+        "unstable-semantic-boundary"
+      ],
+      "bbox": [
+        229,
+        661,
+        457,
+        862
+      ]
+    },
+    "maskIoU": 0.8887629125724363,
+    "extra": 0,
+    "missing": 4415,
+    "pass": false,
+    "gateCorrect": true
+  },
+  {
+    "name": "skin-tone-ambiguous",
+    "background": "gray",
+    "shape": "standard",
+    "expected": "reject",
+    "quality": {
+      "stability": 0.0,
+      "area": 0,
+      "anatomyPatch": 39690,
+      "hidden": 0,
+      "uncertain": 0,
+      "changedClothPixels": 0,
+      "backgroundMedian": [
+        199.0,
+        199.0,
+        199.0
+      ],
+      "bgTolerance": 6.0,
+      "skinChromaMedian": [
+        140.0,
+        146.0
+      ],
+      "crop": false,
+      "issues": [
+        "unstable-semantic-boundary",
+        "shorts-area",
+        "excessive-generated-anatomy",
+        "no-garment-change",
+        "waist-anchor-coverage",
+        "one-leg-missing"
+      ],
+      "bbox": null
+    },
+    "maskIoU": 0.0,
+    "extra": 0,
+    "missing": 39690,
+    "pass": false,
+    "gateCorrect": true
+  },
+  {
+    "name": "unchanged",
+    "background": "gray",
+    "shape": "standard",
+    "expected": "reject",
+    "quality": {
+      "stability": 0.9974866717440974,
+      "area": 39291,
+      "anatomyPatch": 7,
+      "hidden": 2,
+      "uncertain": 390,
+      "changedClothPixels": 0,
+      "backgroundMedian": [
+        199.0,
+        199.0,
+        199.0
+      ],
+      "bgTolerance": 6.0,
+      "skinChromaMedian": [
+        140.0,
+        146.0
+      ],
+      "crop": false,
+      "issues": [
+        "missing-master-shorts",
+        "no-garment-change"
+      ],
+      "bbox": [
+        228,
+        661,
+        458,
+        863
+      ]
+    },
+    "maskIoU": 0.9899470899470899,
+    "extra": 0,
+    "missing": 399,
+    "pass": false,
+    "gateCorrect": true
+  },
+  {
+    "name": "historical-long-505",
+    "expected": "reject",
+    "quality": {
+      "stability": 0.9982606495683248,
+      "area": 63242,
+      "anatomyPatch": 0,
+      "hidden": 2891,
+      "uncertain": 4,
+      "changedClothPixels": 36084,
+      "backgroundMedian": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "bgTolerance": 6.0,
+      "skinChromaMedian": [
+        128.0,
+        110.0
+      ],
+      "crop": true,
+      "issues": [
+        "category-or-socket-crop",
+        "anatomy-skin-color-outlier"
+      ],
+      "bbox": [
+        235,
+        622,
+        450,
+        1011
+      ]
+    },
+    "gateCorrect": true
+  },
+  {
+    "name": "historical-long-naoki",
+    "expected": "reject",
+    "quality": {
+      "stability": 1.0,
+      "area": 328,
+      "anatomyPatch": 37272,
+      "hidden": 843,
+      "uncertain": 1247,
+      "changedClothPixels": 328,
+      "backgroundMedian": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "bgTolerance": 6.0,
+      "skinChromaMedian": [
+        132.0,
+        143.0
+      ],
+      "crop": false,
+      "issues": [
+        "shorts-area",
+        "missing-master-shorts",
+        "excessive-generated-anatomy",
+        "no-garment-change",
+        "waist-anchor-coverage",
+        "one-leg-missing"
+      ],
+      "bbox": [
+        266,
+        692,
+        431,
+        759
+      ]
+    },
+    "gateCorrect": true
+  },
+  {
+    "name": "historical-long-cargo",
+    "expected": "reject",
+    "quality": {
+      "stability": 0.9967048782951217,
+      "area": 79208,
+      "anatomyPatch": 0,
+      "hidden": 174,
+      "uncertain": 0,
+      "changedClothPixels": 39081,
+      "backgroundMedian": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "bgTolerance": 6.0,
+      "skinChromaMedian": [
+        128.0,
+        127.0
+      ],
+      "crop": true,
+      "issues": [
+        "category-or-socket-crop",
+        "anatomy-skin-color-outlier"
+      ],
+      "bbox": [
+        214,
+        622,
+        472,
+        1011
+      ]
+    },
+    "gateCorrect": true
+  }
+]
