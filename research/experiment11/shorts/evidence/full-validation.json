@@ -1,0 +1,136 @@
+[
+  {
+    "name": "light-denim",
+    "expected": "visual_review",
+    "result": {
+      "status": "visual_review",
+      "issues": []
+    },
+    "maskIoU": 1.0,
+    "seconds": 3.0307049859999324,
+    "registrationPassed": true,
+    "note": "synthetic, not real output"
+  },
+  {
+    "name": "blue-twill",
+    "expected": "visual_review",
+    "result": {
+      "status": "visual_review",
+      "issues": []
+    },
+    "maskIoU": 1.0,
+    "seconds": 3.133808871000042,
+    "registrationPassed": true,
+    "note": "synthetic, not real output"
+  },
+  {
+    "name": "dark-solid",
+    "expected": "visual_review",
+    "result": {
+      "status": "visual_review",
+      "issues": []
+    },
+    "maskIoU": 1.0,
+    "seconds": 3.0982736099999784,
+    "registrationPassed": true,
+    "note": "synthetic, not real output"
+  },
+  {
+    "name": "light-solid",
+    "expected": "visual_review",
+    "result": {
+      "status": "visual_review",
+      "issues": []
+    },
+    "maskIoU": 1.0,
+    "seconds": 3.030082552000067,
+    "registrationPassed": true,
+    "note": "synthetic, not real output"
+  },
+  {
+    "name": "highcontrast-pattern",
+    "expected": "visual_review",
+    "result": {
+      "status": "visual_review",
+      "issues": []
+    },
+    "maskIoU": 1.0,
+    "seconds": 3.0636815240000033,
+    "registrationPassed": true,
+    "note": "synthetic, not real output"
+  },
+  {
+    "name": "extended-hem",
+    "expected": "visual_review",
+    "result": {
+      "status": "visual_review",
+      "issues": []
+    },
+    "maskIoU": 1.0,
+    "seconds": 3.0562266160000036,
+    "registrationPassed": true,
+    "note": "synthetic, not real output"
+  },
+  {
+    "name": "shorter-hem",
+    "expected": "visual_review",
+    "result": {
+      "status": "reject",
+      "issues": [
+        "missing-master-shorts"
+      ]
+    },
+    "maskIoU": 0.9867808831232859,
+    "seconds": 3.2256000569999514,
+    "registrationPassed": true,
+    "note": "synthetic, not real output"
+  },
+  {
+    "name": "dark-black-bg",
+    "expected": "reject",
+    "result": {
+      "status": "reject",
+      "issues": [
+        "unstable-semantic-boundary"
+      ]
+    },
+    "maskIoU": 0.8887629125724363,
+    "seconds": 3.336334726999894,
+    "registrationPassed": true,
+    "note": "synthetic, not real output"
+  },
+  {
+    "name": "skin-tone-ambiguous",
+    "expected": "reject",
+    "result": {
+      "status": "reject",
+      "issues": [
+        "excessive-generated-anatomy",
+        "no-garment-change",
+        "one-leg-missing",
+        "shorts-area",
+        "unstable-semantic-boundary",
+        "waist-anchor-coverage"
+      ]
+    },
+    "maskIoU": 0.0,
+    "seconds": 2.778550350000046,
+    "registrationPassed": true,
+    "note": "synthetic, not real output"
+  },
+  {
+    "name": "unchanged",
+    "expected": "reject",
+    "result": {
+      "status": "reject",
+      "issues": [
+        "missing-master-shorts",
+        "no-garment-change"
+      ]
+    },
+    "maskIoU": 0.9899470899470899,
+    "seconds": 2.998435299999983,
+    "registrationPassed": true,
+    "note": "synthetic, not real output"
+  }
+]
