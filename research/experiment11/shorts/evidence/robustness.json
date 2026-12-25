@@ -1,0 +1,52 @@
+[
+  {
+    "case": "blue-twill",
+    "expected": "visual_review",
+    "result": {
+      "status": "visual_review",
+      "issues": []
+    },
+    "iou": 1.0,
+    "registration": true
+  },
+  {
+    "case": "highcontrast-pattern",
+    "expected": "visual_review",
+    "result": {
+      "status": "visual_review",
+      "issues": []
+    },
+    "iou": 0.9874828916262287,
+    "registration": true
+  },
+  {
+    "case": "light-denim",
+    "expected": "visual_review",
+    "result": {
+      "status": "visual_review",
+      "issues": []
+    },
+    "iou": 0.9817210418264117,
+    "registration": true
+  },
+  {
+    "case": "large-shift",
+    "expected": "reject",
+    "result": {
+      "status": "reject",
+      "issues": [
+        "registration-unreliable"
+      ]
+    }
+  },
+  {
+    "case": "large-scale",
+    "expected": "reject",
+    "result": {
+      "status": "reject",
+      "issues": [
+        "registration-unreliable"
+      ]
+    }
+  }
+]
