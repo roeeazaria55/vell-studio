@@ -1,0 +1,44 @@
+{
+  "rateUSDHistorical": 0.043,
+  "averageCompressedAssetBytes": 185979.18181818182,
+  "averageRawBytes": 685183.1,
+  "averageLocalCompileSeconds": 10.5,
+  "projection": [
+    {
+      "items": 10,
+      "oneTimeGenerationUSD": 0.43,
+      "compressedLayerBytes": 1859792,
+      "rawBytes": 6851831,
+      "monthlyInfrastructureUSD": null
+    },
+    {
+      "items": 25,
+      "oneTimeGenerationUSD": 1.075,
+      "compressedLayerBytes": 4649480,
+      "rawBytes": 17129578,
+      "monthlyInfrastructureUSD": null
+    },
+    {
+      "items": 50,
+      "oneTimeGenerationUSD": 2.15,
+      "compressedLayerBytes": 9298959,
+      "rawBytes": 34259155,
+      "monthlyInfrastructureUSD": null
+    },
+    {
+      "items": 100,
+      "oneTimeGenerationUSD": 4.3,
+      "compressedLayerBytes": 18597918,
+      "rawBytes": 68518310,
+      "monthlyInfrastructureUSD": null
+    },
+    {
+      "items": 250,
+      "oneTimeGenerationUSD": 10.75,
+      "compressedLayerBytes": 46494795,
+      "rawBytes": 171295775,
+      "monthlyInfrastructureUSD": null
+    }
+  ],
+  "excludesSourceOriginalsThumbnailsBackupsNetworkRequestsAndRetries": true
+}
