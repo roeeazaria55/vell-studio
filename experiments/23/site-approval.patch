@@ -1,0 +1,184 @@
+diff --git a/drizzle/0002_approval.sql b/drizzle/0002_approval.sql
+new file mode 100644
+index 0000000..9f4489a
+--- /dev/null
++++ b/drizzle/0002_approval.sql
+@@ -0,0 +1,13 @@
++ALTER TABLE jobs21 ADD COLUMN approval_id TEXT;
++--> statement-breakpoint
++ALTER TABLE jobs21 ADD COLUMN approved_at INTEGER;
++--> statement-breakpoint
++ALTER TABLE jobs21 ADD COLUMN approval_actor_sha TEXT;
++--> statement-breakpoint
++CREATE UNIQUE INDEX one_approval23 ON jobs21(state) WHERE state='Approved - Awaiting Runner';
++--> statement-breakpoint
++CREATE TABLE approval_events23(seq INTEGER PRIMARY KEY AUTOINCREMENT,job_id TEXT NOT NULL,approval_id TEXT NOT NULL,source_sha TEXT NOT NULL,request_sha TEXT NOT NULL,cost_cap_microusd INTEGER NOT NULL,actor_sha TEXT NOT NULL,action TEXT NOT NULL,at INTEGER NOT NULL);
++--> statement-breakpoint
++CREATE TRIGGER approve23 AFTER UPDATE OF state ON jobs21 WHEN NEW.state='Approved - Awaiting Runner' AND OLD.state<>NEW.state BEGIN INSERT INTO approval_events23(job_id,approval_id,source_sha,request_sha,cost_cap_microusd,actor_sha,action,at) VALUES(NEW.id,NEW.approval_id,NEW.source_sha,NEW.request_sha,NEW.cost_cap_microusd,NEW.approval_actor_sha,'approved',NEW.updated); END;
++--> statement-breakpoint
++CREATE TRIGGER revoke23 AFTER UPDATE OF state ON jobs21 WHEN OLD.state='Approved - Awaiting Runner' AND NEW.state<>OLD.state BEGIN INSERT INTO approval_events23(job_id,approval_id,source_sha,request_sha,cost_cap_microusd,actor_sha,action,at) VALUES(OLD.id,OLD.approval_id,OLD.source_sha,OLD.request_sha,OLD.cost_cap_microusd,OLD.approval_actor_sha,'revoked',NEW.updated); END;
+diff --git a/web/app.js b/web/app.js
+index 6ad2fb8..edadab4 100644
+--- a/web/app.js
++++ b/web/app.js
+@@ -36,24 +36,62 @@ $('restore').onclick=()=>{if(removed.length)commitLook('restore',removed[0])}
+ }
+ initLab().catch(e=>$('status').textContent='שגיאת טעינה '+e.message)
+ const api='/api/intake'
+-let refreshing=false;
++let refreshing=false,submitting=false;
++const caps=new Map(),expanded=new Set();
++async function changeApproval(r,action,cap){
++ if(submitting)return;submitting=true;
++ try{
++  const response=await fetch(api+'?id='+encodeURIComponent(r.id)+'&action='+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sourceSHA256:r.source_sha,requestSHA256:r.request_sha,costCapMicrousd:cap,confirm:action==='approve'?'authorize-prepared-request':'revoke-request'})});
++  const result=await response.json();
++  if(!response.ok)throw Error(result.error||'האישור לא נשמר');
++  expanded.delete(r.id);
++  $('msg').textContent=action==='approve'?'האישור נשמר בשרת. ממתין לחיבור מנוע העיבוד. לא בוצע חיוב.':'האישור בוטל. לא בוצע חיוב.';
++ }catch(e){$('msg').textContent=e.message+' · רענן לבדיקת המצב.'}
++ finally{submitting=false;await refresh().catch(()=>{})}
++}
+ async function refresh(){
+- if(refreshing)return;refreshing=true;
++ if(refreshing||submitting)return;refreshing=true;
+  try{
+  const [res,health]=await Promise.all([fetch(api),fetch('/api/health')]);if(!res.ok||!health.ok)throw Error('server');
+  const rows=await res.json(),h=await health.json();
+- $('bridgeStatus').textContent=h.compilerConnected?'מנוע ההכנה מחובר כעת. יצירת AI עדיין נעולה.':h.lastRunnerSeen?'גשר המנוע מוגדר; תהליך מתמשך עדיין לא מחובר.':'ממתין להתחברות ראשונה של מנוע ההכנה.';
+- const states={'Awaiting Confirmation':'ממתין להכנה','Preparing':'מכין בקשה…','Prepared - Awaiting Approval':'הבקשה מוכנה · ממתינה לאישור','Needs Review':'דרושה בדיקה','Cancelled':'בוטל'};
++ $('bridgeStatus').textContent=h.paidDispatch?'מנוע העיבוד מחובר.':'אפשר לאשר בקשה מוכנה. יצירת AI עדיין נעולה עד לחיבור מנוע קבוע.';
++ const states={'Awaiting Confirmation':'ממתין להכנה','Preparing':'מכין בקשה…','Prepared - Awaiting Approval':'הבקשה מוכנה · ממתינה לאישור','Approved - Awaiting Runner':'אושר · ממתין למנוע','Needs Review':'דרושה בדיקה','Cancelled':'בוטל'};
+  $('jobs').replaceChildren();
+  for(const r of rows){
+   let el=document.createElement('div'),thumb=document.createElement('img'),info=document.createElement('div'),label=document.createElement('strong'),sub=document.createElement('small'),b=document.createElement('button'),off=r.state==='Cancelled';
+-  el.className='draft-row'+(r.state==='Prepared - Awaiting Approval'?' draft-ready':'');thumb.src='/api/photo?id='+encodeURIComponent(r.id);thumb.alt=r.kind;thumb.loading='lazy';
++  el.className='draft-row'+(['Prepared - Awaiting Approval','Approved - Awaiting Runner'].includes(r.state)?' draft-ready':'');thumb.src='/api/photo?id='+encodeURIComponent(r.id);thumb.alt=r.kind;thumb.loading='lazy';
+   info.className='draft-info';label.textContent=r.kind+' · '+(states[r.state]||r.state);info.append(label);
+   let extra='נשמר '+new Date(r.created).toLocaleString('he-IL');
+   if(r.state==='Prepared - Awaiting Approval'){let p;try{p=JSON.parse(r.preflight_json)}catch{};extra='בדיקת קלט והכנה הושלמו · לא נשלחה קריאת AI'+(p?' · אומדן $'+p.estimateUSD.toFixed(3):'');}
++  if(r.state==='Approved - Awaiting Runner')extra='אושר תקציב עד $'+(r.cost_cap_microusd/1e6).toFixed(2)+' · לא נשלחה קריאת AI ולא בוצע חיוב';
+   sub.textContent=extra;info.append(sub);b.textContent=off?'שחזר':'בטל';
+   b.onclick=async()=>{b.disabled=true;try{const r2=await fetch(api+'?id='+r.id+'&action='+(off?'restore':'cancel'),{method:'POST'});if(!r2.ok)throw Error();await refresh()}catch{$('msg').textContent='הפעולה לא אומתה. רענן לפני ניסיון נוסף.'}finally{b.disabled=false}};
+-  el.append(thumb,info,b);$('jobs').append(el)
++  el.append(thumb,info);
++  if(r.state==='Approved - Awaiting Runner'){
++   b.textContent='בטל אישור';b.onclick=()=>{b.disabled=true;changeApproval(r,'revoke',r.cost_cap_microusd)};
++   el.append(b);
++  }else if(r.state==='Prepared - Awaiting Approval'){
++   el.append(b);
++   const panel=document.createElement('div'),open=document.createElement('button');
++   panel.className='approval-panel';
++   open.className='approval-primary';open.textContent='אשר עיבוד';
++   open.onclick=()=>{expanded.add(r.id);refresh().catch(()=>{})};
++   if(!expanded.has(r.id))panel.append(open);
++   else{
++    const expl=document.createElement('p');expl.textContent='אישור חד־פעמי לבקשה זו בלבד. העלות המוצגת היא אומדן; לא תישלח בקשה עד שניתן לאמת שהעיבוד מותר במסגרת התקציב ולחבר מנוע קבוע.';
++    const lab=document.createElement('label'),sel=document.createElement('select');lab.textContent='תקציב מרבי לאישור';
++    for(const n of (h.approvalCapsMicrousd||[50000,100000]))sel.add(new Option('$'+(n/1e6).toFixed(2),n));
++    sel.value=String(caps.get(r.id)||50000);sel.onchange=()=>{caps.set(r.id,Number(sel.value));confirm.textContent='אשר בקשה עד $'+(Number(sel.value)/1e6).toFixed(2)};
++    lab.append(sel);
++    const confirm=document.createElement('button'),back=document.createElement('button');
++    confirm.className='approval-primary';confirm.textContent='אשר בקשה עד $'+(Number(sel.value)/1e6).toFixed(2);
++    confirm.onclick=()=>{confirm.disabled=true;changeApproval(r,'approve',Number(sel.value))};
++    back.textContent='חזור';back.onclick=()=>{expanded.delete(r.id);refresh().catch(()=>{})};
++    panel.append(expl,lab,confirm,back);
++   }
++   el.append(panel);
++  }else el.append(b);
++  $('jobs').append(el)
+  }
+  }finally{refreshing=false}
+ }
+diff --git a/web/index.html b/web/index.html
+index 7c64c26..b2d3518 100644
+--- a/web/index.html
++++ b/web/index.html
+@@ -1,6 +1,6 @@
+ <!doctype html><html lang=he dir=rtl><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>VELL · Private Beta</title>
+-<style>*{box-sizing:border-box}body{margin:auto;background:#101113;color:#f4f4f1;font:15px Arial;max-width:540px}header,nav,section{display:flex;gap:7px;align-items:center;padding:12px}header{justify-content:space-between;letter-spacing:2px}b{font-size:21px;letter-spacing:5px}small{color:#dbf9a8}canvas{display:block;width:100%;height:49svh;object-fit:contain;background:#090a0c}select,button,input{color:inherit;background:#222529;border:1px solid #393c3e;border-radius:12px;padding:11px 6px;font:inherit;min-width:0;flex:1}nav{padding-block:6px}button.active,button:hover{background:#dfffa9;color:#101113}p{margin:6px 15px;line-height:1.5;color:#dedfdc}section{flex-wrap:wrap}input{flex:2}.draft-row{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid #303338}.draft-row img{width:64px;height:78px;object-fit:cover;border-radius:8px;background:#24262a}.draft-info{flex:1;min-width:0;line-height:1.45}.draft-info strong{display:block;color:#f4f4f1}.draft-info small{display:block;letter-spacing:0;color:#c5c6c2}.draft-row button{flex:0 0 auto;min-width:65px}.draft-ready strong{color:#dfffa9}#bridgeStatus{font-size:14px;color:#bfc5ba}</style>
+-<header dir=ltr><b>VELL</b><small>22 · PROCESSING BRIDGE</small></header>
++<style>*{box-sizing:border-box}body{margin:auto;background:#101113;color:#f4f4f1;font:15px Arial;max-width:540px}header,nav,section{display:flex;gap:7px;align-items:center;padding:12px}header{justify-content:space-between;letter-spacing:2px}b{font-size:21px;letter-spacing:5px}small{color:#dbf9a8}canvas{display:block;width:100%;height:49svh;object-fit:contain;background:#090a0c}select,button,input{color:inherit;background:#222529;border:1px solid #393c3e;border-radius:12px;padding:11px 6px;font:inherit;min-width:0;flex:1}nav{padding-block:6px}button.active,button:hover{background:#dfffa9;color:#101113}p{margin:6px 15px;line-height:1.5;color:#dedfdc}section{flex-wrap:wrap}input{flex:2}.draft-row{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid #303338}.draft-row img{width:64px;height:78px;object-fit:cover;border-radius:8px;background:#24262a}.draft-info{flex:1;min-width:0;line-height:1.45}.draft-info strong{display:block;color:#f4f4f1}.draft-info small{display:block;letter-spacing:0;color:#c5c6c2}.draft-row button{flex:0 0 auto;min-width:65px}.draft-ready strong{color:#dfffa9}#bridgeStatus{font-size:14px;color:#bfc5ba}.draft-row{flex-wrap:wrap}.approval-panel{flex:0 0 100%;display:grid;gap:10px;padding:10px;background:#191c1e;border:1px solid #3b4440;border-radius:12px}.approval-panel p{margin:0;font-size:14px}.approval-panel label{display:flex;gap:10px;align-items:center}.approval-panel button{min-height:44px}.approval-primary{background:#dfffa9!important;color:#101113!important;font-weight:bold}.approval-primary:disabled{opacity:.55}#msg{color:#dfffa9}</style>
++<header dir=ltr><b>VELL</b><small>23 · APPROVAL QUEUE</small></header>
+ <canvas id=c width=691 height=1536></canvas>
+ <nav><select id=coat><option>ללא מעיל</option><option>מעיל פתוח</option></select><select id=shoe><option>נעליים מקוריות</option></select></nav>
+ <p id=status>טוען שכבות…</p>
+@@ -9,7 +9,7 @@
+ <nav><button id=undo>חזור</button><button id=redo>הבא</button><button id=random>אקראי</button><button id=save>♡ שמור</button></nav>
+ <nav><select id=fav><option>שמורים</option></select><button id=remove>הסר לוק</button><button id=restore>שחזר</button></nav>
+ <details style="padding:14px"><summary style="color:#dfffa9">＋ העלאת פריט לבדיקה</summary>
+-<p>צילום או גלריה · הטיוטה נשמרת בשרת הפרטי. המנוע מכין בקשת הלבשה ללא חיוב. יצירת תמונה חדשה עדיין נעולה עד אישור וחיבור תהליך קבוע.</p>
++<p>צילום או גלריה · הטיוטה נשמרת בשרת הפרטי. המנוע מכין בקשת הלבשה ללא חיוב. ניתן לאשר בקשה מוכנה. האישור נשמר בתור; יצירת תמונה חדשה עדיין נעולה עד חיבור תהליך קבוע.</p>
+ <input type=file accept="image/*" id=file style="width:100%"><img id=photo width=120 hidden>
+ <nav><select id=kind><option value="">בחירת סוג</option><option>חולצה</option><option>מכנסיים</option><option>מכנסיים קצרים</option><option>קפוצ׳ון עם רוכסן</option><option>מעיל פתוח</option><option>סניקרס</option></select><button id=stage>שמור טיוטה</button></nav><p id=msg></p><p id=bridgeStatus>בודק חיבור למנוע…</p><div id=jobs aria-live="polite"></div></details><details style="padding:14px"><summary>מצב מנוע המחקר</summary><p id=report>טוען תוצאות…</p><p>נעליים חדשות עדיין לא אומתו. שילוב קפוצ׳ון ומעיל חסום עקב חריגת מעטפת השרוולים. אין שימוש בבגד פגום.</p></details>
+ <script src=engine.js></script><script src=fit.js></script><script src=app.js></script></html>
+diff --git a/worker/backend.js b/worker/backend.js
+index 526f23f..ac33ae9 100644
+--- a/worker/backend.js
++++ b/worker/backend.js
+@@ -20,7 +20,7 @@ function jpegDimensions(b){
+ const validLook=v=>Array.isArray(v)&&v.length===7&&v.every((n,i)=>Number.isInteger(n)&&n>=0&&n<[6,4,2,1,4,5,4][i])&&!(v[0]===0&&v[2]===1);
+ 
+ const jobId=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
+-const safeColumns='id,source_sha,kind,state,created,updated,validation,request_sha,cost_cap_microusd,raw_sha,error,lease_until,preflight_json';
++const safeColumns='id,source_sha,kind,state,created,updated,validation,request_sha,cost_cap_microusd,raw_sha,error,lease_until,preflight_json,approved_at';
+ async function getJob(db,id){return db.prepare('SELECT '+safeColumns+' FROM jobs21 WHERE id=?').bind(id).first()}
+ const runnerKinds=['חולצה','מכנסיים','מכנסיים קצרים','קפוצ׳ון עם רוכסן','מעיל פתוח'];
+ // Only the Sites owner-private service boundary may run the compiler bridge.
+@@ -35,6 +35,9 @@ async function runnerApi(req,env,u){
+   await db.prepare("INSERT INTO runner_heartbeat22 VALUES(1,?,'preflight-only') ON CONFLICT(id) DO UPDATE SET seen=excluded.seen,mode=excluded.mode").bind(now).run();
+   return J({ok:true,paidDispatch:false});
+  }
++ if(action==='approved'&&req.method==='GET'){
++  return J({jobs:(await db.prepare("SELECT "+safeColumns+" FROM jobs21 WHERE state='Approved - Awaiting Runner' ORDER BY approved_at").all()).results,paidDispatch:false});
++ }
+  if(action==='queue'&&req.method==='GET'){
+   return J((await db.prepare("SELECT "+safeColumns+" FROM jobs21 WHERE (state='Awaiting Confirmation' OR (state='Preparing' AND lease_until<?)) ORDER BY created DESC LIMIT 25").bind(now).all()).results.filter(r=>runnerKinds.includes(r.kind)));
+  }
+@@ -94,7 +97,7 @@ async function api(req,env){
+  if(p==='/service/runner')return runnerApi(req,env,u);
+  if(p==='/api/health'&&method==='GET'){
+   const h=await db.prepare('SELECT seen,mode FROM runner_heartbeat22 WHERE id=1').first();
+-  return J({version:'22',paidDispatch:false,compilerConnected:!!h&&Date.now()-h.seen<30000,lastRunnerSeen:h?.seen||null,persistentRunnerConfirmed:false,remainingReported:1,preflightBridge:true});
++  return J({version:'23',approvalEnabled:true,paidDispatch:false,compilerConnected:!!h&&Date.now()-h.seen<30000,lastRunnerSeen:h?.seen||null,persistentRunnerConfirmed:false,remainingReported:1,preflightBridge:true,approvalCapsMicrousd:[50000,100000]});
+  }
+  if(p==='/api/photo'&&method==='GET'){
+   const id=u.searchParams.get('id');if(!jobId(id))return J({},400);
+@@ -118,9 +121,36 @@ async function api(req,env){
+   if(id&&/^[a-f0-9]{64}$/.test(id))return J({job:await db.prepare('SELECT '+safeColumns+' FROM jobs21 WHERE id=?').bind(id).first(),events:(await db.prepare('SELECT old_state,new_state,at FROM job_events21 WHERE id=? ORDER BY seq').bind(id).all()).results});
+   return J((await db.prepare('SELECT '+safeColumns+' FROM jobs21 ORDER BY created DESC LIMIT 100').all()).results);
+  }
+- if(action==='approve'||action==='process')return J({error:'העיבוד בתשלום נעול. נדרש מנוע מתמשך ואישור מדויק.'},423);
++ if(action==='process')return J({error:'העיבוד בתשלום נעול עד חיבור מנוע קבוע ואימות התקציב.'},423);
++ if(action==='approve'||action==='revoke'){
++  const actor=req.headers.get('oai-authenticated-user-id');
++  if(!actor)return J({error:'יש להתחבר כבעל הארון כדי לאשר או לבטל אישור.'},403);
++  if(!jobId(id))return J({error:'בקשה לא תקינה'},400);
++  const actorSHA=await hex(new TextEncoder().encode(actor));
++  let v;try{v=JSON.parse(new TextDecoder().decode(await bounded(req,4096)))}catch{return J({error:'בקשת אישור לא תקינה'},400)}
++  if(!v||!jobId(v.sourceSHA256)||!jobId(v.requestSHA256))return J({error:'חסרה חתימת הבקשה'},422);
++  const row=await db.prepare('SELECT * FROM jobs21 WHERE id=?').bind(id).first();
++  if(!row||row.source_sha!==v.sourceSHA256||row.request_sha!==v.requestSHA256)return J({error:'הבקשה השתנתה. יש לרענן לפני אישור.'},409);
++  if(action==='revoke'){
++   if(row.state!=='Approved - Awaiting Runner'||row.approval_actor_sha!==actorSHA||v.confirm!=='revoke-request')return J({error:'אין אישור פעיל לביטול'},409);
++   await db.prepare("UPDATE jobs21 SET state='Prepared - Awaiting Approval',cost_cap_microusd=NULL,approved_at=NULL,approval_id=NULL,approval_actor_sha=NULL,updated=? WHERE id=? AND state='Approved - Awaiting Runner' AND approval_id=? AND request_sha=?").bind(Date.now(),id,row.approval_id,row.request_sha).run();
++   const actual=await getJob(db,id);return J({job:actual,paidDispatch:false},actual?.state==='Prepared - Awaiting Approval'?200:409);
++  }
++  if(![50000,100000].includes(v.costCapMicrousd)||v.confirm!=='authorize-prepared-request')return J({error:'נדרש אישור מפורש של התקציב והבקשה'},422);
++  if(row.state==='Approved - Awaiting Runner'&&row.cost_cap_microusd===v.costCapMicrousd&&row.approval_actor_sha===actorSHA)return J({job:await getJob(db,id),paidDispatch:false,alreadyApproved:true});
++  if(row.state!=='Prepared - Awaiting Approval')return J({error:'הטיוטה אינה זמינה לאישור'},409);
++  let m;try{m=JSON.parse(row.preflight_json)}catch{}
++  if(!m||m.requestSHA256!==row.request_sha||m.sourceSHA256!==row.source_sha||m.model!=='gpt-image-2.6-sunburst'||m.rig!=='vell-reference-03-v1'||m.attemptLimit!==1||m.retries!==0||m.generationCalls!==0||m.requiresExplicitOwnerApproval!==true||!Number.isFinite(m.estimateUSD)||m.estimateUSD<=0||Math.ceil(m.estimateUSD*1e6)>v.costCapMicrousd)return J({error:'הבקשה אינה עומדת בתקציב או בתנאי הבדיקה'},422);
++  if(!await env.BUCKET.get('preflight/'+row.request_sha))return J({error:'קובץ הבקשה חסר. דרושה הכנה מחדש.'},409);
++  const approvalId=crypto.randomUUID(),now=Date.now();
++  await db.prepare("UPDATE jobs21 SET state='Approved - Awaiting Runner',approval_id=?,approval_actor_sha=?,approved_at=?,cost_cap_microusd=?,updated=? WHERE id=? AND state='Prepared - Awaiting Approval' AND source_sha=? AND request_sha=? AND NOT EXISTS(SELECT 1 FROM jobs21 WHERE state='Approved - Awaiting Runner')").bind(approvalId,actorSHA,now,v.costCapMicrousd,now,id,row.source_sha,row.request_sha).run();
++  const actual=await db.prepare('SELECT * FROM jobs21 WHERE id=?').bind(id).first();
++  if(actual?.state!=='Approved - Awaiting Runner'||actual.approval_actor_sha!==actorSHA||actual.cost_cap_microusd!==v.costCapMicrousd||actual.request_sha!==row.request_sha)return J({error:'קיים אישור אחר בתור או שהבקשה השתנתה. יש לרענן.'},409);
++  return J({job:await getJob(db,id),paidDispatch:false,alreadyApproved:actual.approval_id!==approvalId});
++ }
+  if(action==='cancel'||action==='restore'){
+   if(!/^[a-f0-9]{64}$/.test(id||''))return J({},400);
++  const before=await getJob(db,id);if(before?.state==='Approved - Awaiting Runner')return J({error:'יש לבטל את האישור תחילה'},409);
+   if(action==='cancel')await db.prepare("UPDATE jobs21 SET state='Cancelled',lease_sha=NULL,lease_until=NULL,updated=? WHERE id=? AND state IN ('Awaiting Confirmation','Preparing','Prepared - Awaiting Approval','Needs Review')").bind(Date.now(),id).run();
+   else await db.prepare("UPDATE jobs21 SET state=CASE WHEN request_sha IS NOT NULL THEN 'Prepared - Awaiting Approval' ELSE 'Awaiting Confirmation' END,updated=? WHERE id=? AND state='Cancelled'").bind(Date.now(),id).run();
+   return J(await getJob(db,id));
