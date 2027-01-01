@@ -1,0 +1,79 @@
+diff --git a/web/app.js b/web/app.js
+index a1b1349..1b2f94c 100644
+--- a/web/app.js
++++ b/web/app.js
+@@ -25,28 +25,29 @@ async function loadNewItem(row){
+ showNewItem=async row=>{try{await loadNewItem(row);change([6,current[1],0,0,...current.slice(4)]);$('c').scrollIntoView({behavior:'smooth',block:'center'})}catch{$('status').textContent='טעינת הנכס לא אומתה'}};
+ try{const rows=await (await fetch('/api/intake')).json(),ready=rows.find(r=>r.state==='Ready'&&r.kind==='חולצה');if(ready)await loadNewItem(ready)}catch{}
+ if(current[0]===6&&!newItem)current=[1,0,0,0,0,0,0];
++if(current[0]===6&&current[2])current=[6,current[1],0,0,...current.slice(4)];
+ function menu(){$('fav').length=1;fav.forEach(s=>$('fav').add(new Option(s.slice(0,4).map((v,i)=>$(keys[i]).options[v].text).join(' · '))))}
+ function render(){
+-let [j,l,o,s,b,z,m]=current,u=j===6?newItem:a[j],pants=a[l+6],outer=a[10],q=fitV2(u,outer,j?'tee':'sweatshirt',rig)
++let [j,l,o,s,b,z,m]=current,u=j===6?newItem:a[j],pants=a[l+6],outer=a[10],q=fitV2(u,outer,j?'tee':'sweatshirt',rig),policy=layerPreviewPolicy(j,o,newItem?.state,q.diagnosis)
+ let p=o?mixOpenOuter(mem,u,pants,outer):j?mix({...mem,'Ideal.png':u.layer,'teeOcc.png':u.occ,'auto.png':pants.layer,'autoOcc.png':pants.occ},1):mixClosedUpper(mem,u,pants)
+ 
+ if(m&&o)for(let k=0;k<N;k++)if(m===1?q.exposure[k]===255:m===2?outer.opening[k]:outer.layer[4*k+3])p.set([255,78,62,255],4*k)
+ let tmp=document.createElement('canvas');tmp.width=W;tmp.height=H;tmp.getContext('2d').putImageData(new ImageData(p,W,H),0,0)
+ let [x,y,w,h]=[[110,220,470,1120],[215,350,260,210],[130,415,430,365],[200,600,290,210],[200,1120,300,200]][z]
+ c.width=w;c.height=h;c.style.background=$('bg').value;c.getContext('2d').drawImage(tmp,x,y,w,h,0,0,w,h)
+-$('status').textContent=o?'הרכבה מקומית · '+q.diagnosis.sleeve+' פיקסלים בקצה השרוול':'הרכבה מקומית'
+-$('mask').disabled=!o;if(j!==6||newItem?.state==='Ready')localStorage.look21=JSON.stringify(current);$('save').disabled=j===6&&newItem?.state!=='Ready';$('undo').disabled=!past.length;$('redo').disabled=!future.length
++$('status').textContent=policy.warning||(o?'הרכבה מקומית · '+q.diagnosis.sleeve+' פיקסלים בקצה השרוול':'הרכבה מקומית');$('status').classList.toggle('fit-warning',policy.experimental)
++$('mask').disabled=!o;if(policy.canPersist)localStorage.look21=JSON.stringify(current);$('save').disabled=!policy.canSave;$('undo').disabled=!past.length;$('redo').disabled=!future.length
+ }
+-function change(v){if(v[0]===6&&(!newItem||v[2])){set(current);$('status').textContent='החולצה החדשה עדיין לא אומתה עם מעיל. בחר ללא מעיל.';return}if(!v[0]&&v[2]){set(current);$('status').textContent='השרוולים חורגים מהמעיל. יש להסיר אותו לפני בחירת הסוושירט.';return}
++function change(v){if(v[0]===6&&!newItem){set(current);$('status').textContent='החולצה החדשה עדיין לא נטענה';return}if(!v[0]&&v[2]){set(current);$('status').textContent='השרוולים חורגים מהמעיל. יש להסיר אותו לפני בחירת הסוושירט.';return}
+ past.push(current);current=v;future=[];set(v);render()}
+ keys.forEach(k=>$(k).onchange=()=>change(get()))
+ $('zoom').add(new Option('נעליים'));set(current);menu();render();syncLooks()
+ $('undo').onclick=()=>{future.push(current);current=past.pop();set(current);render()}
+ $('redo').onclick=()=>{past.push(current);current=future.pop();set(current);render()}
+-$('random').onclick=()=>change([current[2]?1+Math.floor(Math.random()*5):Math.floor(Math.random()*6),Math.floor(Math.random()*4),...current.slice(2)])
++$('random').onclick=()=>change([current[2]?1+Math.floor(Math.random()*5):Math.floor(Math.random()*(newItem?.state==='Ready'?7:6)),Math.floor(Math.random()*4),...current.slice(2)])
+ async function syncLooks(){try{let r=await fetch('/api/looks');if(!r.ok)throw Error();let rows=await r.json();fav=rows.filter(x=>!x.deleted).map(x=>JSON.parse(x.look)).filter(l=>l[0]!==6||newItem?.state==='Ready');removed=rows.filter(x=>x.deleted).map(x=>JSON.parse(x.look)).filter(l=>l[0]!==6||newItem?.state==='Ready');menu()}catch{$('status').textContent='לא ניתן לטעון תלבושות שמורות'}}
+ async function commitLook(action,look){try{let r=await fetch('/api/looks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,look})});if(!r.ok)throw Error();await syncLooks();$('status').textContent='הפעולה נשמרה בשרת הפרטי'}catch{$('status').textContent='השמירה לא אומתה; רענן לפני ניסיון נוסף'}}
+-$('save').onclick=()=>commitLook('save',current)
++$('save').onclick=()=>{if(layerPreviewPolicy(current[0],current[2],newItem?.state).canSave)commitLook('save',current)}
+ $('fav').onchange=()=>{if($('fav').selectedIndex)change(fav[$('fav').selectedIndex-1])}
+ $('remove').onclick=()=>{if($('fav').selectedIndex)commitLook('delete',fav[$('fav').selectedIndex-1])}
+ $('restore').onclick=()=>{if(removed.length)commitLook('restore',removed[0])}
+diff --git a/web/fit.js b/web/fit.js
+index 93a6b52..2558fe2 100644
+--- a/web/fit.js
++++ b/web/fit.js
+@@ -35,3 +35,21 @@ function fitV2(inner,outer,type,rig){
+  const substantive=longest>=12&&sleeve>=100;
+  return {...r,diagnosis:{version:'LF-v2',sleeve,cuff,maxWidth,longest,left,right,substantive,decision:substantive?'incompatible-sleeve-envelope':'visual-review',noPixelsChanged:true,physicalFitEstablished:false}}
+ }
++
++// Preview policy is intentionally separate from the compatibility gate.
++// New upper + outer pairs may be inspected without being marked compatible,
++// persisted as a look, or altering either garment's pixels.
++function layerPreviewPolicy(upperIndex,coatIndex,newAssetState,diagnosis){
++ const newUpper=upperIndex===6,withCoat=coatIndex===1;
++ const experimental=newUpper&&withCoat;
++ const pending=newUpper&&newAssetState!=='Ready';
++ return {
++  canRender:(!newUpper||!!newAssetState)&&!(upperIndex===0&&withCoat),
++  canSave:!experimental&&!pending,
++  canPersist:!experimental&&!pending,
++  experimental,
++  warning:experimental?(diagnosis?.substantive
++   ?'תצוגה לבדיקה בלבד · חריגת שרוולים '+diagnosis.sleeve+' פיקסלים · לא ניתן לשמור'
++   :'תצוגה לבדיקה בלבד · שילוב חדש דורש אימות · לא ניתן לשמור'):null
++ };
++}
+diff --git a/web/index.html b/web/index.html
+index c50b865..eba8b49 100644
+--- a/web/index.html
++++ b/web/index.html
+@@ -1,6 +1,6 @@
+ <!doctype html><html lang=he dir=rtl><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>VELL · Private Beta</title>
+-<style>*{box-sizing:border-box}body{margin:auto;background:#101113;color:#f4f4f1;font:15px Arial;max-width:540px}header,nav,section{display:flex;gap:7px;align-items:center;padding:12px}header{justify-content:space-between;letter-spacing:2px}b{font-size:21px;letter-spacing:5px}small{color:#dbf9a8}canvas{display:block;width:100%;height:49svh;object-fit:contain;background:#090a0c}select,button,input{color:inherit;background:#222529;border:1px solid #393c3e;border-radius:12px;padding:11px 6px;font:inherit;min-width:0;flex:1}nav{padding-block:6px}button.active,button:hover{background:#dfffa9;color:#101113}p{margin:6px 15px;line-height:1.5;color:#dedfdc}section{flex-wrap:wrap}input{flex:2}.draft-row{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid #303338}.draft-row img{width:64px;height:78px;object-fit:cover;border-radius:8px;background:#24262a}.draft-info{flex:1;min-width:0;line-height:1.45}.draft-info strong{display:block;color:#f4f4f1}.draft-info small{display:block;letter-spacing:0;color:#c5c6c2}.draft-row button{flex:0 0 auto;min-width:65px}.draft-ready strong{color:#dfffa9}#bridgeStatus{font-size:14px;color:#bfc5ba}.draft-row{flex-wrap:wrap}.approval-panel{flex:0 0 100%;display:grid;gap:10px;padding:10px;background:#191c1e;border:1px solid #3b4440;border-radius:12px}.approval-panel p{margin:0;font-size:14px}.approval-panel label{display:flex;gap:10px;align-items:center}.approval-panel button{min-height:44px}.approval-primary{background:#dfffa9!important;color:#101113!important;font-weight:bold}.approval-primary:disabled{opacity:.55}#msg{color:#dfffa9}.raw-link{display:block;color:#dfffa9;padding-block:5px;font-size:14px}</style>
+-<header dir=ltr><b>VELL</b><small>24 · EXECUTION BRIDGE</small></header>
++<style>*{box-sizing:border-box}body{margin:auto;background:#101113;color:#f4f4f1;font:15px Arial;max-width:540px}header,nav,section{display:flex;gap:7px;align-items:center;padding:12px}header{justify-content:space-between;letter-spacing:2px}b{font-size:21px;letter-spacing:5px}small{color:#dbf9a8}canvas{display:block;width:100%;height:49svh;object-fit:contain;background:#090a0c}select,button,input{color:inherit;background:#222529;border:1px solid #393c3e;border-radius:12px;padding:11px 6px;font:inherit;min-width:0;flex:1}nav{padding-block:6px}button.active,button:hover{background:#dfffa9;color:#101113}p{margin:6px 15px;line-height:1.5;color:#dedfdc}section{flex-wrap:wrap}input{flex:2}.draft-row{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid #303338}.draft-row img{width:64px;height:78px;object-fit:cover;border-radius:8px;background:#24262a}.draft-info{flex:1;min-width:0;line-height:1.45}.draft-info strong{display:block;color:#f4f4f1}.draft-info small{display:block;letter-spacing:0;color:#c5c6c2}.draft-row button{flex:0 0 auto;min-width:65px}.draft-ready strong{color:#dfffa9}#bridgeStatus{font-size:14px;color:#bfc5ba}.draft-row{flex-wrap:wrap}.approval-panel{flex:0 0 100%;display:grid;gap:10px;padding:10px;background:#191c1e;border:1px solid #3b4440;border-radius:12px}.approval-panel p{margin:0;font-size:14px}.approval-panel label{display:flex;gap:10px;align-items:center}.approval-panel button{min-height:44px}.approval-primary{background:#dfffa9!important;color:#101113!important;font-weight:bold}.approval-primary:disabled{opacity:.55}#msg{color:#dfffa9}.raw-link{display:block;color:#dfffa9;padding-block:5px;font-size:14px}.fit-warning{color:#ffda9d!important;background:#2b241b;border:1px solid #66513a;border-radius:10px;padding:9px 12px;margin:6px 12px;font-size:14px}</style>
++<header dir=ltr><b>VELL</b><small>25 · LAYER FIT</small></header>
+ <canvas id=c width=691 height=1536></canvas>
+ <nav><select id=coat><option>ללא מעיל</option><option>מעיל פתוח</option></select><select id=shoe><option>נעליים מקוריות</option></select></nav>
+ <p id=status>טוען שכבות…</p>
