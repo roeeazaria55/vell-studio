@@ -1,0 +1,143 @@
+[
+  {
+    "name": "levis",
+    "job": "5f56459feb5dc32fbfbacde91d235638e3d314aa1e3f24afe76ca4a56a8bf769",
+    "state": "Quality Review",
+    "sameLayerBytes": {
+      "layer.bin": true,
+      "occlusion.bin": true
+    },
+    "sourceProvenance": "original",
+    "rawSHA256": "a9d095446c7ef141d7a29cb4a079be10631b8ccf8cb98eac693d20135482e19c",
+    "sourceSHA256": "f4bf4fcc68523b8c5f826e39fe1a4cfb758474dc46c47a0431a58f33f5f764e4",
+    "error": null,
+    "seconds": 12.08
+  },
+  {
+    "name": "adidas",
+    "job": "376d7a493ea7fdcf0b951d4a8dcf64f98e84b359d4e6353d17d928ae18892cc7",
+    "state": "Quality Review",
+    "sameLayerBytes": {
+      "layer.bin": true,
+      "occlusion.bin": true
+    },
+    "sourceProvenance": "original",
+    "rawSHA256": "7f22409aa8c71c34699a796c05b5649062e88fa25848773ad6563895d8a19dcf",
+    "sourceSHA256": "6fc5059bf17fa7282034a40efe8857d8e9ec6f3fc6d1643e986ccd1217e5131d",
+    "error": null,
+    "seconds": 13.74
+  },
+  {
+    "name": "bayern",
+    "job": "cca94d51765fe0ce115307ef374595567a4d1cf71f78031cbf5f8390da37b009",
+    "state": "Quality Review",
+    "sameLayerBytes": {
+      "layer.bin": true,
+      "occlusion.bin": true
+    },
+    "sourceProvenance": "original",
+    "rawSHA256": "ea6e15b041be83c4a9ae842467ea2302701ecd4ff7dea1a5f22a6703f2ad2688",
+    "sourceSHA256": "9db90493e7ae82c5f0a386f8cbe5f3e116aefc6d9f3897205407c2f04ceaa124",
+    "error": null,
+    "seconds": 13.33
+  },
+  {
+    "name": "v3",
+    "job": "88792cd8c6a3f512129a289544b0a713b335114973db7efeb5e90cfd06c09c35",
+    "state": "Quality Review",
+    "sameLayerBytes": {
+      "layer.bin": true,
+      "occlusion.bin": true
+    },
+    "sourceProvenance": "original",
+    "rawSHA256": "d15b1e9937469c4ddf017ac461e1f0210b7dabe6f1fddfc4efb5b2e1d5112fe8",
+    "sourceSHA256": "c8c8e3f3fd6ea478d642e5a62f6ad48a5401fafeb11e7c24af341d3aef59bd35",
+    "error": null,
+    "seconds": 14.91
+  },
+  {
+    "name": "505",
+    "job": "2757c8a66aed7f93c88f6a01cc21a46297cea70d88197660ace5f46a9c37fea3",
+    "state": "Quality Review",
+    "sameLayerBytes": {
+      "layer.bin": true,
+      "occlusion.bin": true
+    },
+    "sourceProvenance": "original",
+    "rawSHA256": "f1d9dc34e6ab61fc3d4828fd881bf725bafa5a2a1bcf037a1c0f97b1a71526fd",
+    "sourceSHA256": "d6ce24b9d35936ccd6471ff3521436eb1e4293d25322b00dab9a2abaeb265fd1",
+    "error": null,
+    "seconds": 7.17
+  },
+  {
+    "name": "naoki",
+    "job": "df8a8fb7b39debefb97ca41f5002264ae72a237280938b0c556e01fc96e49787",
+    "state": "Quality Review",
+    "sameLayerBytes": {
+      "layer.bin": true,
+      "occlusion.bin": true
+    },
+    "sourceProvenance": "original",
+    "rawSHA256": "a363074b7f48d79176777045d96fe8f6fa5f186b0eb6e2a9dda21b783f730968",
+    "sourceSHA256": "da5d74bb0bc672f16140adf863c130670500ed61460af4901cecc2c4918f1b4a",
+    "error": null,
+    "seconds": 8.1
+  },
+  {
+    "name": "cargo",
+    "job": "4b389938f3bb2b5883f57f0f8ad21bcaec58d63109fdcfed536eb3c72182ba37",
+    "state": "Quality Review",
+    "sameLayerBytes": {
+      "layer.bin": true,
+      "occlusion.bin": true
+    },
+    "sourceProvenance": "original",
+    "rawSHA256": "3c4a125667db7dc5130712aed0ebfa3c49a4bf5fc445d7f344f9586e8ee816a5",
+    "sourceSHA256": "e7a03413802c4d40c96aa4fa4b52a223db0f3c89d46746413d1f9d34d4f6c94e",
+    "error": null,
+    "seconds": 9.45
+  },
+  {
+    "name": "denim-shorts",
+    "job": "ab007ac9f884d6abffa1ab4dc5f708c37bd90a2d0b6fb339146297b31911fd7d",
+    "state": "Quality Review",
+    "sameLayerBytes": {
+      "layer.bin": true,
+      "occlusion.bin": true
+    },
+    "sourceProvenance": "original",
+    "rawSHA256": "dfb274e03741154bdb744a012eeb2cfe6f1391b96904e61a8b5f4a40f1d4c4cc",
+    "sourceSHA256": "c434f39743b44f76c532c65c077a321bca83305f9eed6f444937b58e21e1509d",
+    "error": null,
+    "seconds": 5.9
+  },
+  {
+    "name": "closed-zip-hoodie",
+    "job": "018dfb422e9094eeadda5f09d23869665c025357b6101b4dbb9134b4e9196ee8",
+    "state": "Quality Review",
+    "sameLayerBytes": {
+      "layer.bin": true,
+      "occlusion.bin": true
+    },
+    "sourceProvenance": "archived prepared crop; original full upload unavailable",
+    "rawSHA256": "7d27b1984467790c1db77e2074e392f458cb35c4653bab2888e54ee98ce8301f",
+    "sourceSHA256": "cedad30be122789e90237f1ba34285ea8ea885dd3bc6bc4ce13cb8395b75fd0f",
+    "error": null,
+    "seconds": 5.03
+  },
+  {
+    "name": "open-jacket",
+    "job": "3fb162540c162b056d2a1f3a95e2b888e856e697f97718b922814f29820a5b3a",
+    "state": "Quality Review",
+    "sameLayerBytes": {
+      "layer.bin": true,
+      "occlusion.bin": true,
+      "opening.bin": true
+    },
+    "sourceProvenance": "archived prepared crop; original full upload unavailable",
+    "rawSHA256": "6297b00636b74121374d1172968d053892ded0f6d0e68ce589696898b20dc214",
+    "sourceSHA256": "fbe11ffd16d4d8612629a3b414996583ec215cfb5f086c9f78ed530c94392188",
+    "error": null,
+    "seconds": 15.29
+  }
+]
