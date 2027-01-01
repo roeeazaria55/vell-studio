@@ -1,0 +1,16 @@
+{
+  "checks": [
+    "hosted health: paid dispatch disabled",
+    "private page served",
+    "unauthenticated requester denied API",
+    "D1 jobs schema read",
+    "D1 looks schema read",
+    "paid route locked",
+    "invalid image rejected",
+    "R2 + D1 synthetic draft idempotent",
+    "synthetic draft cancelled, no generation",
+    "durable state readback and audit events"
+  ],
+  "syntheticDraftCancelled": true,
+  "paidCalls": 0
+}
