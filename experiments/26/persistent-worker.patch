@@ -1,0 +1,853 @@
+# VELL 26 research source-only changes; apply Site patch to matching private Site checkout.
+--- /dev/null
++++ b/experiments/26/README.md
+@@ -0,0 +1,43 @@
++# VELL Experiment 26 — Persistent Processing Engine
++January 2, 2027. Rig vell-reference-03-v1; model gpt-image-2.6-sunburst unchanged.
++Private Beta: https://vell-private-beta-21.modestlace8.chatgpt.site
++Existing main and original GitHub Pages deployment untouched. No new paid provider call, no new upload attempt, no new vendor.
++
++## Verified
++- Before work the private server reported Ford Ready, raw persisted, recorded estimated use 41,399 microUSD, one saved look, two intake records, no remaining beta slot.
++- Frozen Python dependency versions restored: Python 3.12, NumPy 2.3.5, OpenCV headless 5.1.0.95, Pillow 13.0.0, SciPy 1.17.0, scikit-learn 1.8.0. No change to compiler or renderer.
++- All 11 archived raw cases were processed as actual queued jobs by a separate Python worker. Every layer/occlusion/opening matched the established SHA-256 reference. All reached technical Quality Review, not a new owner visual approval. Nine original source photos; two outerwear cases use exact saved prepared crops (full original unavailable). A SIGKILL during compilation was followed by process restart, durable raw recovery and successful replay. This proves the local service contract, not always-on remote hosting.
++- New real D1/R2 endpoint /service/reprocess joins the existing private service/auth bridge. An isolated replay record references immutable source/raw; claim uses conditional leased state; expired lease permits local reprocessing, never a paid retry. Result uploads use bounded gzip and SHA-256 validation; finish requires original compiler gate evidence and compares to the original approved asset; stores separate output under reprocess26/id/lease. Does not replace any wardrobe asset or authorize a paid request. Only accepted live short-sleeve garment reprocessing is currently exposed by this endpoint; all five proven categories replay locally. See reports/live.json for actual Site result.
++- 72 original backend checks + 17 new replay queue checks with real SQLite and mock D1/R2. Local failure tests cover corrupted input, duplicate records, cancel, ambiguous paid dispatch quarantine, durable raw, 30 competing test reservations. Old paid dispatcher remains one-slot, exhausted, no change to safety, no API key in build.
++- 5,000 frozen renderer switches, 44 historical combinations compared to reference SHA. Zero differences, zero asset changes; computer P95 30.255ms, median 18.027ms, maximum 103.977ms, peak RSS ~232 MiB (renderer only). Not real phone/host performance.
++- Layer Fit evidence adds read-only connected component/distance/gray raw analysis without altering original gate. Ford: 131 sleeve pixels outside shell, 131 on gray-like jacket raw, maximum distance from alpha 5.1px. Hoodie: 2,929 side including 2,813 sleeve and 116 cuff, 2,813 sleeve on gray-like raw, maximum distance 13px. Five tees 0–7. Source is genuinely absent there; no reliable evidence for expanding shell. Neither failed pair is promoted to a savable look. Physical fit cannot be inferred from 2D alone.
++- Footwear: low top procedural pair, two anchors, alpha/occlusion, exact RGB, deterministic, no original synthetic shoe uncovered; rejects four negative cases (missing pair, protected anatomy modified, narrow or shifted shoe). Not actual scanning, no real ankle/hem/contact shadow proof. No shoe production activation.
++- Private beta status now reports actual temporary connectivity and replay verification, while explicitly saying no permanent worker and no paid budget. No changes to approved garment/deployment main.
++
++## Deployable service / remaining limits
++worker.py is the supervisor-managed Python worker (systemd service and Dockerfile supplied, deployment descriptors not deployed/tested as containers). Portable host must mount durable encrypted volume, run one process per state root, use secret-file mount with restricted permissions (existing Site bearer, never source), have compatible pinned dependencies and outbound HTTPS only to existing private Site. D1/R2 remain the private system of record. No image provider calls are implemented in this worker mode. Existing one-shot approved tee dispatch in Experiment 24 remains frozen and cannot consume a second slot; the automatic provider dispatcher for a new multi-item budget, general category asset publication, and host lifecycle still require completion/approval. Do not confuse successful saved-raw replay with automatic generation of new items. No new approval or credit granted during experiment 26.
++- Existing Sites managed D1/R2 + JS Worker (128 MB isolate), no persistent Python host attached. Browser/WASM cannot guarantee progress after website closes and would risk rewriting approved pipeline. GitHub scheduled workflows require default branch and may be delayed/dropped: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule ; private quotas and possible charges: https://docs.github.com/en/billing/concepts/product-billing/github-actions . Not a permanent service. Using runners/VM would move private photos to a new compute provider, so require privacy permission. No user personal PC.
++- Recommend a private managed Linux CPU worker with persistent volume, starting sizing 2 vCPU/2–4 GB RAM and benchmarking memory before onboarding. Render pricing page lists 2 GB/1 CPU $25/month, 512 MB $7/month (not proven sufficient), disk separate: https://render.com/pricing . Consider a lower-priced VPS from a separately approved provider; no price/availability verified for a specific VPS here. All alternatives require owner approval for hosting and private image handling. No paid service added.
++- After selection: deploy and verify genuine 24h background service, disconnect, kill/restart, test recovered server queue; secure secret provisioning, least privilege, exact per-request credit and approval ledger, provider uncertainty/no retries, then one fresh tee before footwear or layer-aware jacket. Approve specific request and cap for each fresh item. Previously consumed slot remains consumed. No main merge until real phone validation and owner approval.
++
++## Reproduction
++Archive is owner-private research with historical image fixtures included solely for reproduction; never commit them to a public Git repository. No API keys, service credentials, execution tokens, private database, or prepared multipart payloads included. Keep extracted archive private. 
++From package root:
++```
++python -m venv .venv
++. .venv/bin/activate
++pip install -r v26/requirements.txt
++python v26/runtime/test_jobs.py
++python v26/runtime/replay_service.py   # fresh state directory; 11 raws, forced crash/restart
++python v26/runtime/layer_evidence.py
++python v26/runtime/footwear_checks.py
++node v24/test_execution.cjs
++node v26/runtime/test_reprocess.cjs
++(cd v21 && node bench.cjs)
++```
++For supervised zero-cost service: `VELL_SITE_TOKEN_FILE=/secure/owner-authorized-token python v26/runtime/worker.py --state /persistent/private/state --site --poll 5` . The credential must be provided through approved secure setup and never be printed. Do not include it in the archive or Git. The test connecting to private Site requires valid owner credential, and only queues the existing Ready Ford:
++`python v26/runtime/site_live_test.py` (token on hidden stdin in a properly configured terminal). Never issue a new paid dispatch.
++Deploy Site source is archived separately in site21/; private deployed rollback commit from experiment 25: 59c9f97c0033c47722d71fb4b6a0294287337636. Re-deploy previous private version if needed, leaving additive replay table unused; no destructive migration.
++
++## Economics
++reports/economics.json: Ford one-call historical estimated $0.041399 (not future price guarantee), 5 new items ~$0.207, 10 ~$0.414, 50 ~$2.07, 100 ~$4.14, 250 ~$10.35, assuming one successful call each. No retries included. Average archived source+raw+asset ~1.18 MB per item (not full audit/debug files); mean compiled asset ~0.18 MB. No additional API/hosting cost in Experiment 26; monthly hosting/storage/traffic depends on approved provider; no claims of zero ongoing cost. 
+--- /dev/null
++++ b/experiments/26/deploy/Dockerfile
+@@ -0,0 +1,12 @@
++# Build only on a separately approved private host. Never include a secret.
++FROM python:3.12-slim
++WORKDIR /opt/vell
++COPY v26/requirements.txt /tmp/requirements.txt
++RUN pip install --no-cache-dir -r /tmp/requirements.txt && useradd -u 10001 -m vell && mkdir /state && chown vell:vell /state
++COPY v26/runtime /opt/vell/v26/runtime
++COPY v21/compiler /opt/vell/v21/compiler
++COPY v21/live-site/assets /opt/vell/v21/live-site/assets
++ENV VELL_COMPILER_ROOT=/opt/vell/v21/compiler VELL_SITE_TOKEN_FILE=/run/secrets/vell-site-token PYTHONDONTWRITEBYTECODE=1
++USER vell
++VOLUME ["/state"]
++ENTRYPOINT ["python","/opt/vell/v26/runtime/worker.py","--state","/state","--site","--poll","5"]
+--- /dev/null
++++ b/experiments/26/deploy/vell-worker.service
+@@ -0,0 +1,25 @@
++[Unit]
++Description=VELL Processing Worker v1 (preflight and saved-raw reprocessing; no paid AI)
++After=network-online.target
++Wants=network-online.target
++[Service]
++Type=simple
++User=vell
++Group=vell
++WorkingDirectory=/opt/vell
++StateDirectory=vell-worker
++Environment=VELL_COMPILER_ROOT=/opt/vell/v21/compiler
++LoadCredential=site-token:/etc/vell/site-token
++Environment=VELL_SITE_TOKEN_FILE=%d/site-token
++ExecStart=/opt/vell/.venv/bin/python /opt/vell/v26/runtime/worker.py --state /var/lib/vell-worker --site --poll 5
++Restart=on-failure
++RestartSec=10
++TimeoutStopSec=180
++UMask=0077
++NoNewPrivileges=true
++PrivateTmp=true
++ProtectSystem=strict
++ProtectHome=true
++ReadWritePaths=/var/lib/vell-worker
++[Install]
++WantedBy=multi-user.target
+--- /dev/null
++++ b/experiments/26/requirements.txt
+@@ -0,0 +1,5 @@
++numpy==2.3.5
++opencv-python-headless==5.1.0.95
++Pillow==13.0.0
++scipy==1.17.0
++scikit-learn==1.8.0
+--- /dev/null
++++ b/experiments/26/runtime/footwear.py
+@@ -0,0 +1,57 @@
++"""Low-top shoe extraction research only. Input must be aligned to reference grid.
++An actual generated footwear edit is needed for validation; no image generation here.
++"""
++import numpy as np, hashlib, gzip, json
++from scipy import ndimage as nd
++from pathlib import Path
++from PIL import Image
++W,H=691,1536
++def extract(aligned,base,rig_shoe,landmarks,bg=(192,192,192)):
++    if aligned.shape!=(H,W,3) or base.shape!=aligned.shape:raise ValueError('grid')
++    # Compare unchanged anatomical regions, not shoe points. At this point the
++    # registration transform must already have been validated independently.
++    y,x=np.indices((H,W)); safe=(y<1150)
++    delta=np.max(np.abs(aligned.astype(int)-base.astype(int)),axis=2)
++    if np.mean(delta[safe]>25)>.012:return {'state':'reject','reason':'protected-regions'},None
++    shoe=np.array(rig_shoe)>0
++    yy,xx=np.where(shoe)
++    if len(yy)<100:return {'state':'reject','reason':'shoe-reference'},None
++    # A tightly bounded low-top workspace; cannot establish height of boots.
++    ymin,ymax=yy.min()-12,yy.max()+18
++    dist=np.max(np.abs(aligned.astype(int)-np.array(bg)),axis=2)
++    foreground=dist>18
++    allowed=(y>=ymin)&(y<=ymax)&(x>=xx.min()-30)&(x<=xx.max()+30)
++    mask=np.zeros((H,W),bool);anchors=[]
++    for side,(cx,cy) in enumerate(landmarks):
++        region=allowed&((x<W//2) if side==0 else (x>=W//2))
++        labels,n=nd.label(foreground&region);count=np.bincount(labels.ravel());count[0]=0
++        if not count.max():return {'state':'reject','reason':'missing-shoe'},None
++        label=count.argmax();component=labels==label;cnt=int(component.sum())
++        ys,xs=np.where(component)
++        if cnt<300 or cnt>10000 or ys.max()>=ymax or xs.min()<=xx.min()-30 or xs.max()>=xx.max()+30:return {'state':'reject','reason':'unsupported-shape-or-crop'},None
++        if abs(float(xs.mean())-cx)>45 or abs(float(ys.max())-float(yy.max()))>30:return {'state':'reject','reason':'anchor-displacement'},None
++        if (foreground&region&~component).sum()>max(100,cnt*.08):return {'state':'reject','reason':'ambiguous-components'},None
++        # No invented ankle or forced erasure: if new silhouette fails to cover
++        # original footwear, renderer must not expose a missing foot.
++        original=shoe&region
++        if (original&~component).sum()>max(30,original.sum()*.03):return {'state':'reject','reason':'uncovered-original-footwear'},None
++        mask|=component;anchors.append({'centerX':round(float(xs.mean()),2),'bottomY':int(ys.max()),'pixels':cnt})
++    rgba=np.zeros((H,W,4),np.uint8);rgba[mask,:3]=aligned[mask];rgba[mask,3]=255
++    return {'state':'visual_review','validatedOn':'synthetic-only until real saved footwear raw','rig':'vell-reference-03-v1','anchors':anchors,'maskSHA256':hashlib.sha256(mask.astype('uint8').tobytes()).hexdigest(),'layerSHA256':hashlib.sha256(rgba.tobytes()).hexdigest(),'contactShadow':'not validated','requiresRealFootwear':True},(rgba,mask.astype('uint8')*255)
++if __name__=='__main__':
++    r=Path(__file__).resolve().parents[1]; rig=json.loads((r/'web/rig.json').read_text())
++    # Independent, procedural shoe shapes, not recolored rig pixels.
++    # Use a neutral synthetic aligned scene and rectangular/elliptical references.
++    base=np.full((H,W,3),192,np.uint8);y,x=np.indices((H,W));ref=np.zeros((H,W),bool);scene=base.copy()
++    for cx,cy in rig['landmarks']['shoe']:
++        old=((x-cx)/24)**2+((y-cy)/11)**2<=1
++        new=((x-cx)/29)**2+((y-cy)/13)**2<=1
++        ref|=old;scene[new]=[45,66,92];scene[new&(y>cy+5)]=[230,228,220];scene[new&(y<cy)&(abs(x-cx)%7==0)]=[217,217,215]
++    out,asset=extract(scene,base,ref,rig['landmarks']['shoe']);assert out['state']=='visual_review',out
++    assert np.array_equal(asset[0][asset[1]>0,:3],scene[asset[1]>0])
++    bad=scene.copy();bad[:,345:]=192
++    rejected,_=extract(bad,base,ref,rig['landmarks']['shoe']);assert rejected['state']=='reject'
++    bad=scene.copy();bad[:300]=20
++    identity,_=extract(bad,base,ref,rig['landmarks']['shoe']);assert identity['state']=='reject'
++    out.update({'missingPairRejected':rejected,'protectedChangeRejected':identity,'originalRgbPreserved':True})
++    (r/'footwear21.json').write_text(json.dumps(out,indent=2));print(out)
+--- /dev/null
++++ b/experiments/26/runtime/footwear_checks.py
+@@ -0,0 +1,26 @@
++"""Synthetic-only footwear gate, no real source or new generation available."""
++from pathlib import Path
++from footwear import extract,W,H
++import json, numpy as np, hashlib
++P=Path(__file__).resolve().parents[1];rig=json.loads((P.parent/'site21/web/rig.json').read_text());pts=rig['landmarks']['shoe']
++base=np.full((H,W,3),192,np.uint8);y,x=np.indices((H,W));ref=np.zeros((H,W),bool);scene=base.copy()
++for cx,cy in pts:
++    old=((x-cx)/24)**2+((y-cy)/11)**2<=1
++    new=((x-cx)/29)**2+((y-cy)/13)**2<=1
++    ref|=old;scene[new]=[45,66,92];scene[new&(y>cy+5)]=[230,228,220];scene[new&(y<cy)&(abs(x-cx)%7==0)]=[217,217,215]
++report,(rgba,mask)=extract(scene,base,ref,pts)
++assert report['state']=='visual_review' and np.array_equal(rgba[mask>0,:3],scene[mask>0])
++assert not (ref&(mask==0)).any()
++# Independent repeat, expected same asset, no modifications outside footprint.
++r2,(a2,m2)=extract(scene,base,ref,pts);assert np.array_equal(a2,rgba) and np.array_equal(m2,mask)
++checks={}
++for name,bad in [('missing-pair',scene.copy()),('changed-anatomy',scene.copy()),('too-narrow',base.copy()),('displaced',base.copy())]:
++    if name=='missing-pair':bad[:,345:]=192
++    elif name=='changed-anatomy':bad[:300]=20
++    else:
++        for cx,cy in pts:
++            new=((x-cx-(24 if name=='displaced' else 0))/13)**2+((y-cy)/8)**2<=1
++            bad[new]=[45,66,92]
++    r,_=extract(bad,base,ref,pts);checks[name]=r;assert r['state']=='reject'
++report.update({'scope':'procedural shoe shapes only','pairDeterministic':True,'sourceRGBPreserved':True,'originalShoeUncoveredPixels':int((ref&(mask==0)).sum()),'negativeTests':checks,'productionEnabled':False,'realAnkleAndTrouserCompatibility':'not tested','generationCalls':0})
++(P/'reports/footwear.json').write_text(json.dumps(report,indent=2));print(report)
+--- /dev/null
++++ b/experiments/26/runtime/jobs.py
+@@ -0,0 +1,110 @@
++"""VELL 21 durable local job engine, no paid provider implementation.
++SQLite + immutable content-addressed files. One compiler process per state root.
++"""
++import hashlib, json, os, sqlite3, time, uuid, fcntl, io, shutil
++from pathlib import Path
++from contextlib import contextmanager
++from PIL import Image
++IMG_MAX=20_000_000
++KINDS={'tee','pants','shorts','zip-hoodie','open-jacket'}
++def sha(b):return hashlib.sha256(b).hexdigest()
++def decoded(b,raw=False):
++    if not 100<=len(b)<=IMG_MAX:raise ValueError('image-size')
++    with Image.open(io.BytesIO(b)) as im:
++        if im.format not in ('JPEG','PNG','WEBP') or max(im.size)>6000 or min(im.size)<80 or im.width*im.height>24_000_000:raise ValueError('image-format-or-dimensions')
++        if raw and im.size!=(704,1536):raise ValueError('raw-grid')
++        if getattr(im,'n_frames',1)!=1:raise ValueError('animated')
++        im.verify()
++    with Image.open(io.BytesIO(b)) as im:im.load()
++    return sha(b)
++class Jobs:
++    def __init__(self,root):
++        self.root=Path(root).resolve();self.root.mkdir(parents=True,exist_ok=True)
++        self.db=sqlite3.connect(self.root/'jobs.sqlite',timeout=30,isolation_level=None)
++        self.db.row_factory=sqlite3.Row
++        self.db.executescript("""PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
++        CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,source TEXT NOT NULL,kind TEXT NOT NULL,bg TEXT NOT NULL,state TEXT NOT NULL,raw TEXT,request_hash TEXT,cap_microusd INTEGER,dispatch_token TEXT,artifact TEXT,error TEXT,created REAL,updated REAL,UNIQUE(source,kind,bg));
++        CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT,old TEXT,new TEXT,at REAL,detail TEXT);
++        CREATE TABLE IF NOT EXISTS approvals(id TEXT PRIMARY KEY,request_hash TEXT,cap_microusd INTEGER,approved_at REAL);
++        """)
++    @contextmanager
++    def tx(self):
++        self.db.execute('BEGIN IMMEDIATE')
++        try:yield;self.db.execute('COMMIT')
++        except BaseException:self.db.execute('ROLLBACK');raise
++    def get(self,i):
++        row=self.db.execute('SELECT * FROM jobs WHERE id=?',(i,)).fetchone()
++        if not row:raise KeyError(i)
++        return dict(row)
++    def move(self,i,old,new,detail='',**fields):
++        fields={'state':new,'updated':time.time(),**fields}
++        if not set(fields)<= {'state','updated','raw','request_hash','cap_microusd','dispatch_token','artifact','error'}:raise ValueError('invalid update')
++        with self.tx():
++            n=self.db.execute('UPDATE jobs SET '+','.join(k+'=?' for k in fields)+' WHERE id=? AND state=?',(*fields.values(),i,old)).rowcount
++            if n:self.db.execute('INSERT INTO events(id,old,new,at,detail) VALUES(?,?,?,?,?)',(i,old,new,time.time(),detail))
++        return bool(n)
++    def put(self,b):
++        h=sha(b);d=self.root/'objects';d.mkdir(exist_ok=True);p=d/h
++        if not p.exists():
++            tmp=d/(h+'.'+uuid.uuid4().hex)
++            with tmp.open('wb') as f:f.write(b);f.flush();os.fsync(f.fileno())
++            try:os.link(tmp,p)
++            except FileExistsError:pass
++            finally:tmp.unlink()
++            fd=os.open(d,os.O_DIRECTORY);os.fsync(fd);os.close(fd)
++        if sha(p.read_bytes())!=h:raise ValueError('object-corrupt')
++        return h
++    def object(self,h):
++        p=self.root/'objects'/h
++        if sha(p.read_bytes())!=h:raise ValueError('object-corrupt')
++        return p
++    def stage(self,b,kind,bg='gray'):
++        if kind not in KINDS or bg not in ('gray','black'):raise ValueError('category')
++        h=decoded(b);self.put(b);i=sha((h+':'+kind+':'+bg).encode())
++        with self.tx():
++            n=self.db.execute('INSERT OR IGNORE INTO jobs(id,source,kind,bg,state,created,updated) VALUES(?,?,?,?,?,?,?)',(i,h,kind,bg,'Uploaded',time.time(),time.time())).rowcount
++            if n:self.db.execute('INSERT INTO events(id,old,new,at,detail) VALUES(?,?,?,?,?)',(i,'','Uploaded',time.time(),'decoded'))
++        self.move(i,'Uploaded','Awaiting Confirmation')
++        return i
++    def replay(self,i,raw):
++        # trusted archive import only; never authorizes or sends an AI request.
++        h=decoded(raw,True);self.put(raw)
++        if not self.move(i,'Awaiting Confirmation','Raw Saved','historical replay; zero generation',raw=h):
++            if self.get(i)['raw']!=h:raise ValueError('raw-conflict')
++        return self.get(i)
++    def approve_exact(self,i,request,cap):
++        # Only used by tests/preflight. No provider dispatch enabled in release.
++        if not isinstance(cap,int) or cap<0:raise ValueError('cap')
++        h=self.put(request);self.move(i,'Awaiting Confirmation','Approved','exact request/cap',request_hash=h,cap_microusd=cap)
++    def reserve_test_only(self,i):
++        return self.move(i,'Approved','Processing','test reservation; no provider',dispatch_token=uuid.uuid4().hex)
++    def cancel(self,i):
++        for old in ('Uploaded','Awaiting Confirmation','Approved'):
++            if self.move(i,old,'Cancelled'):return True
++        return False
++    def recover(self):
++        # Dispatch uncertainty is terminal-for-retry. Compiling is entirely local.
++        for r in self.db.execute("SELECT id,state FROM jobs WHERE state IN ('Processing','Compiling')").fetchall():
++            self.move(r['id'],r['state'],'Failed' if r['state']=='Processing' else 'Raw Saved','restart recovery',error='dispatch-uncertain' if r['state']=='Processing' else None)
++    def compile(self,i,compiler):
++        r=self.get(i)
++        if not self.move(i,'Raw Saved','Compiling'):return self.get(i)
++        work=self.root/'candidates'/i;work.parent.mkdir(exist_ok=True)
++        if work.exists():shutil.rmtree(work) # only uncommitted candidate, never immutable source/raw
++        try:
++            report=compiler(self.object(r['source']),self.object(r['raw']),r['kind'],r['bg'],work,r['source'],r['raw'])
++            if report.get('state')!='visual_review':
++                self.move(i,'Compiling','Failed',json.dumps(report.get('issues',[])),error=';'.join(report.get('issues',[])) or report.get('state','unknown'))
++            else:
++                artifact=self.put((work/'universal-result.json').read_bytes())
++                self.move(i,'Compiling','Quality Review','technical gates passed; visual review required',artifact=artifact,error=None)
++        except Exception as e:self.move(i,'Compiling','Failed',type(e).__name__,error=type(e).__name__+': '+str(e)[:250])
++        return self.get(i)
++    def retry_local(self,i):
++        r=self.get(i)
++        return bool(r['raw'] and self.move(i,'Failed','Raw Saved','local retry only',error=None))
++    @contextmanager
++    def worker_lock(self):
++        with (self.root/'worker.lock').open('a') as f:
++            fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)
++            yield
+--- /dev/null
++++ b/experiments/26/runtime/layer_evidence.py
+@@ -0,0 +1,36 @@
++"""Layer Fit evidence v2. Read-only: preserve gate and every source pixel."""
++import gzip,json,hashlib
++from pathlib import Path
++import numpy as np
++from scipy import ndimage as nd
++from PIL import Image
++P=Path(__file__).resolve().parents[1];BASE=P.parent/'site21';H,W=1536,691
++rig=json.loads((BASE/'web/rig.json').read_text());L=rig['landmarks']
++def get(p,n=1):return np.frombuffer(gzip.decompress(p.read_bytes()),np.uint8).reshape((H,W,4) if n==4 else (H,W))
++def hashfiles(files):return [hashlib.sha256(p.read_bytes()).hexdigest() for p in files]
++def diagnose(inner,outer,opening,occ,aligned):
++    y,x=np.indices((H,W));side=((x<min(L['shoulder'][0][0],L['armpit'][0][0]))|(x>max(L['shoulder'][1][0],L['armpit'][1][0])))&(y>=L['shoulder'][0][1])&(y<=L['wrist'][0][1])
++    # Exactly the old exposure rule. Transparent coat with no cover/occlusion.
++    candidate=(inner[:,:,3]>0)&(outer[:,:,3]==0)&(opening==0)&(occ==0)&side
++    cuff=candidate&(y>=L['wrist'][0][1]-22);sleeve=candidate&~cuff
++    rows=sleeve.sum(1);run=longest=0
++    for n in rows:
++        run=run+1 if n>=3 else 0;longest=max(longest,run)
++    distance=nd.distance_transform_edt(outer[:,:,3]==0)
++    # Gray controlled background evidence, not sufficient to establish true 3D fit.
++    gray=(aligned.max(2).astype(int)-aligned.min(2).astype(int)<=20)&(aligned.min(2)>=180)&(aligned.max(2)<=230)
++    labels,n=nd.label(sleeve);sizes=np.bincount(labels.ravel());sizes[0]=0
++    conflict=bool(longest>=12 and sleeve.sum()>=100)
++    return {'side':int(candidate.sum()),'sleeve':int(sleeve.sum()),'cuff':int(cuff.sum()),'maxWidth':int(rows.max()),'longest':longest,'opaqueSleeve':int((sleeve&(inner[:,:,3]==255)).sum()),'largestConnectedOutside':int(sizes.max()),'coatRawGrayLikeOutside':int((sleeve&gray).sum()),'maxDistanceFromCoatAlphaPx':round(float(distance[sleeve].max()),2) if sleeve.any() else 0,'decision':'hold-incompatible-envelope' if conflict else 'visual-review-not-new-approval','substantive':conflict,'physicalSizingEstablished':False,'noPixelsChanged':True}
++a=BASE/'assets';paths=[a/f'10-{n}.bin' for n in ['layer','occlusion','opening']]
++coat,occ,opening=get(paths[0],4),get(paths[1]),get(paths[2])
++aligned=np.asarray(Image.open(P.parent/'v21/compiler/outerwear/preflight-open/compiled-rc5/aligned.png').convert('RGB'))
++old=[a/f'{i}-layer.bin' for i in range(6)]
++ford=P.parent/'v24/state/d8fecf7c852e900304af55acd62c95984177f7b8cd5597967cfab23a219e6364/compile/compiled/layer.bin'
++files=paths+old+[ford];before=hashfiles(files)
++results=[{'index':i,**diagnose(get(path,4),coat,opening,occ,aligned)} for i,path in enumerate(old+[ford])]
++assert results[0]['side']==2929 and results[6]['side']==131
++assert results[0]['substantive'] and results[6]['substantive'] and not any(x['substantive'] for x in results[1:6])
++assert before==hashfiles(files)
++report={'version':'Layer Fit v2 evidence extension','rig':rig['id'],'grid':[W,H],'pairs':results,'gateUnchanged':True,'assetHashesUnchanged':True,'notes':'Gray-like raw is evidence of missing exterior material, not a new mask. Do not expand/clamp either garment. Cuff exposure requires visual assessment; unsupported categories abstain.'}
++(P/'reports/layer.json').write_text(json.dumps(report,indent=2));print(json.dumps(report,indent=2))
+--- /dev/null
++++ b/experiments/26/runtime/replay_service.py
+@@ -0,0 +1,50 @@
++"""Real separate-process replay + abrupt crash/restart. No provider connection."""
++from pathlib import Path
++from jobs import Jobs, sha
++import json, os, subprocess, sys, time, signal
++P=Path(__file__).resolve().parents[1];ROOT=P.parent/'v21/compiler'
++cases=[]
++for a in json.loads((ROOT/'historical/index.json').read_text()):
++    if a['job']:cases.append((a['name'],ROOT/a['source'],ROOT/a['raw'],'tee' if a['category']=='upper' else 'pants',a['background'],ROOT/'engine/jobs'/a['job'],a['sourceSHA256'],a['rawSHA256'],'original'))
++x=ROOT/'historical';a=json.loads((ROOT/'waist/denim-replay/result.json').read_text())
++cases.append(('denim-shorts',x/'denim-product.jpg',x/'denim-raw.png','shorts','gray',ROOT/'waist/denim-replay',a['sourceSHA256'],a['rawSHA256'],'original'))
++for name,folder,kind,approved in [('closed-zip-hoodie','preflight-gootz','zip-hoodie','compiled-rc2b'),('open-jacket','preflight-open','open-jacket','compiled-rc5')]:
++    p=ROOT/'outerwear'/folder;m=json.loads((p/'preflight.json').read_text());ref=json.loads((p/approved/'result.json').read_text())
++    cases.append((name,p/'product-clean.png',p/'raw.png',kind,'gray',p/approved,m['source']['cleanSHA256'],ref['rawSHA256'],'archived prepared crop'))
++p=P.parent/'v24/state/d8fecf7c852e900304af55acd62c95984177f7b8cd5597967cfab23a219e6364'
++cases.append(('Ford',p/'product.jpg',p/'raw.png','tee','gray',p/'compile/compiled','dc1867d08dcbdb65126ae664c3031cf1466e5bb6afb73b69cbaa82cc5b4a1400','84f198e44760fc8a8968efb02aa0004c1da69da556b9fafd0d9f779fdb07b100','phone original'))
++q=Jobs(P/'replay-state')
++ids={}
++for name,source,raw,kind,bg,ref,sh,rh,prov in cases:
++    assert sha(source.read_bytes())==sh and sha(raw.read_bytes())==rh,name
++    i=q.stage(source.read_bytes(),kind,bg);q.replay(i,raw.read_bytes());ids[name]=i
++assert len(set(ids.values()))==11
++# Producer disconnects. Worker owns compilation, not the intake process.
++log=(P/'reports/worker.log').open('a')
++def start():return subprocess.Popen([sys.executable,str(P/'runtime/worker.py'),'--state',str(q.root),'--poll','.5'],stdout=log,stderr=log,start_new_session=True)
++def wait_for(pred,seconds=300):
++    t=time.monotonic()
++    while time.monotonic()-t<seconds:
++        if pred():return True
++        time.sleep(.025)
++    return False
++t=time.monotonic();proc=start();first=ids[cases[0][0]]
++try:
++    assert wait_for(lambda:q.get(first)['state']=='Compiling',20),'worker never claimed'
++    # Kill process group, including compiler child, during a real claim.
++    os.killpg(proc.pid,signal.SIGKILL);proc.wait()
++    assert q.get(first)['state']=='Compiling','crash missed claim'
++    proc=start()
++    assert wait_for(lambda:all(q.get(i)['state'] in ('Quality Review','Failed') for i in ids.values()),600),'service timeout'
++    rows=[]
++    for name,source,raw,kind,bg,ref,sh,rh,prov in cases:
++        i=ids[name];r=q.get(i);dest=q.root/'candidates'/i/'compiled'
++        files=['layer.bin','occlusion.bin']+(['opening.bin'] if kind=='open-jacket' else [])
++        matches={f:(dest/f).is_file() and sha((dest/f).read_bytes())==sha((ref/f).read_bytes()) for f in files}
++        rows.append({'name':name,'kind':kind,'state':r['state'],'matches':matches,'sourceProvenance':prov,'sourceSHA256':sh,'rawSHA256':rh,'rawPreserved':sha(q.object(rh).read_bytes())==rh,'error':r['error']})
++    events=q.db.execute("SELECT COUNT(*) FROM events WHERE old='Compiling' AND new='Raw Saved' AND detail='restart recovery'").fetchone()[0]
++    res={'scope':'separate-process local service, not persistent remote host','jobs':rows,'crashRecoveryEvents':events,'seconds':round(time.monotonic()-t,2),'generationCalls':0,'passes':sum(r['state']=='Quality Review' and all(r['matches'].values()) and r['rawPreserved'] for r in rows)}
++    (P/'reports/replay.json').write_text(json.dumps(res,indent=2));print(json.dumps(res,indent=2));assert res['passes']==11 and events>=1
++finally:
++    if proc.poll() is None:proc.terminate();proc.wait(timeout=15)
++    log.close()
+--- /dev/null
++++ b/experiments/26/runtime/site_bridge.py
+@@ -0,0 +1,102 @@
++"""Owner-private Site -> frozen local preflight -> private Site durable request.
++This runner performs zero generative calls. It has no provider credentials.
++It may be run once for an explicit job or as a supervised poller, if an authorized
++persistent host is provided. Do not put the Site credential into source or logs.
++"""
++import argparse, json, os, sys, time, urllib.request, urllib.parse, urllib.error, tempfile, shutil
++from pathlib import Path
++from jobs import Jobs, decoded, sha
++P=Path(__file__).resolve().parents[1]
++# V21 compiler is a pinned sibling, not replaced by the bridge.
++ROOT=Path(os.environ.get('VELL_COMPILER_ROOT',str(P.parent/'v21'/'compiler'))).resolve()
++sys.path.insert(0,str(ROOT/'universal'))
++from universal_compiler import prepare
++from PIL import Image
++from io import BytesIO
++URL='https://vell-private-beta-21.modestlace8.chatgpt.site'
++KINDS={'חולצה':'tee','מכנסיים':'pants','מכנסיים קצרים':'shorts','קפוצ׳ון עם רוכסן':'zip-hoodie','מעיל פתוח':'open-jacket'}
++class Site:
++    def __init__(self,token):
++        if not token:raise ValueError('missing Site service credential')
++        self.token=token
++    def call(self,action,method='GET',i=None,lease=None,body=None,headers=None,binary=False):
++        params={'action':action}
++        if i:params['id']=i
++        h={'OAI-Sites-Authorization':'Bearer '+self.token,'X-VELL-Bridge':'22',**(headers or {})}
++        if lease:h['X-VELL-Lease']=lease
++        req=urllib.request.Request(URL+'/service/runner?'+urllib.parse.urlencode(params),data=body,headers=h,method=method)
++        # No redirects: the bearer is scoped to this one Site.
++        class NoRedirect(urllib.request.HTTPRedirectHandler):
++            def redirect_request(self,*a,**k):return None
++        try:
++            with urllib.request.build_opener(NoRedirect()).open(req,timeout=40) as r:
++                b=r.read(13_000_001)
++                if len(b)>13_000_000:raise ValueError('oversize-response')
++                return b if binary else json.loads(b)
++        except urllib.error.HTTPError as e:
++            raise RuntimeError(f'bridge {action}: HTTP {e.code}') from None
++    def heart(self):return self.call('heartbeat','POST',body=b'')
++def one(site,queue,i):
++    claim=site.call('claim','POST',i,body=b'')
++    row,token=claim['job'],claim['claim']
++    try:
++        b=site.call('source',i=i,lease=token,binary=True)
++        if sha(b)!=row['source_sha']:
++            site.call('reject','POST',i,token,b'',{'X-VELL-Error':'source-mismatch'})
++            return {'id':i,'state':'Needs Review','reason':'source-mismatch'}
++        try:
++            decoded(b)
++            with Image.open(BytesIO(b)) as im:
++                if im.format!='JPEG' or min(im.size)<320 or max(im.size)>1600:raise ValueError('invalid normalized JPEG')
++                dimensions=list(im.size)
++        except Exception:
++            site.call('reject','POST',i,token,b'',{'X-VELL-Error':'decode-invalid'})
++            return {'id':i,'state':'Needs Review','reason':'decode-invalid'}
++        kind=KINDS[row['kind']];local_id=queue.stage(b,kind)
++        # Reuse immutable prepared wire bytes across a restart. Never regenerate
++        # a request after it has already been written and verified.
++        out=queue.root/'site-requests'/i;out.parent.mkdir(parents=True,exist_ok=True)
++        if out.exists():
++            meta=json.loads((out/'bridge-meta.json').read_text())
++        else:
++            tmp=Path(tempfile.mkdtemp(prefix='.preflight-',dir=out.parent))
++            work=tmp/'request'
++            try:
++                p=prepare(queue.object(row['source_sha']),kind,work)
++                if p.get('state')!='prepared-not-sent':
++                    site.call('reject','POST',i,token,b'',{'X-VELL-Error':'needs-review'})
++                    return {'id':i,'state':'Needs Review','reason':p.get('reason')}
++                x=p['preflight'];wire=(work/'body.multipart').read_bytes()
++                assert p['sourceSHA256']==row['source_sha'] and sha(wire)==p['bodySHA256']
++                meta={'sourceSHA256':row['source_sha'],'requestSHA256':p['bodySHA256'],
++                    'model':'gpt-image-2.6-sunburst','rig':'vell-reference-03-v1','background':x.get('background','gray'),
++                    'estimateUSD':float(p['estimateUSD']),'contentType':x['contentType'],
++                    'generationCalls':0,'attemptLimit':1,'retries':0,'requiresExplicitOwnerApproval':True}
++                (work/'bridge-meta.json').write_text(json.dumps(meta))
++                queue.put(wire)
++                work.rename(out)
++            finally:shutil.rmtree(tmp,ignore_errors=True)
++        wire=(out/'body.multipart').read_bytes()
++        if meta['sourceSHA256']!=row['source_sha'] or meta['requestSHA256']!=sha(wire):raise ValueError('local request integrity')
++        # This is a transfer to the same private Site; not an image API call.
++        result=site.call('complete','POST',i,token,wire,{'X-VELL-Preflight':json.dumps(meta,separators=(',',':'))})
++        return {'id':i,'localJob':local_id,'state':result['job']['state'],'imageDimensions':dimensions,
++                'sourceSHA256':meta['sourceSHA256'],'requestSHA256':meta['requestSHA256'],
++                'estimateUSD':meta['estimateUSD'],'generationCalls':0,'requestBytes':len(wire)}
++    except Exception as e:
++        # Do not convert ambiguous network completion into a second request.
++        # Lease expires, later attempts reuse the immutable local request.
++        return {'id':i,'state':'bridge-retry-after-lease','error':type(e).__name__+': '+str(e)[:160],'generationCalls':0}
++def main():
++    p=argparse.ArgumentParser();p.add_argument('--state',required=True,type=Path);p.add_argument('--id');p.add_argument('--loop',action='store_true');p.add_argument('--list',action='store_true')
++    a=p.parse_args();site=Site(sys.stdin.readline().strip());q=Jobs(a.state)
++    if not (a.id or a.loop or a.list):p.error('explicit --id, --list, or supervised --loop required')
++    if a.list:print(json.dumps(site.call('queue'),ensure_ascii=False));return
++    with q.worker_lock():
++        while True:
++            site.heart()
++            if a.id:print(json.dumps(one(site,q,a.id),ensure_ascii=False),flush=True);break
++            for row in site.call('queue'):
++                print(json.dumps(one(site,q,row['id']),ensure_ascii=False),flush=True)
++            time.sleep(12)
++if __name__=='__main__':main()
+--- /dev/null
++++ b/experiments/26/runtime/site_live_test.py
+@@ -0,0 +1,35 @@
++"""Run once with an owner-authorized existing private Site service token on stdin.
++Reads existing approved Ford, queues isolated raw replay, spawns separate worker.
++No paid API, no alteration to wardrobe or drafts."""
++import sys,json,urllib.request,subprocess,time,os
++from pathlib import Path
++from jobs import Jobs, sha
++from worker import run, verify_runtime
++from site_reprocess import ReplaySite
++P=Path(__file__).resolve().parents[1]
++def get(site,path):
++    req=urllib.request.Request('https://vell-private-beta-21.modestlace8.chatgpt.site'+path,headers={'OAI-Sites-Authorization':'Bearer '+site.token})
++    with urllib.request.urlopen(req,timeout=30) as r:return json.load(r)
++def main():
++    os.umask(0o077)
++    site=ReplaySite(sys.stdin.readline().strip())
++    if '--worker' in sys.argv:
++        run(Jobs(P/'live-reprocess-state'),site,True,.5,True);return
++    before=get(site,'/api/intake');looks=get(site,'/api/looks');health=get(site,'/api/health')
++    assert health['version']=='26' and health['remainingReported']==0 and not health['paidDispatch']
++    rows=[r for r in before if r['state']=='Ready' and r.get('raw_sha')]
++    assert len(rows)==1
++    j=rows[0];assert j['raw_sha']=='84f198e44760fc8a8968efb02aa0004c1da69da556b9fafd0d9f779fdb07b100'
++    job=site.replay('enqueue','POST',j['id'],body=b'')['job'];i=job['id']
++    assert job['state'] in ['Queued','Compiling','Verified']
++    # A fresh process performs the server job; no browser connection exists.
++    p=subprocess.run([sys.executable,__file__,'--worker'],input=site.token+'\n',text=True,capture_output=True,timeout=250)
++    safe_log=p.stdout
++    print(safe_log,flush=True)
++    assert p.returncode==0,'worker process failed'
++    result=site.replay('status',i=i);summary=json.loads(result['result_json'])
++    after=get(site,'/api/intake');after_looks=get(site,'/api/looks');h=get(site,'/api/health')
++    output={'deployedVersion':h['version'],'actualSiteQueueState':result['state'],'serverReport':summary,'jobsIdentical':before==after,'savedLooksIdentical':looks==after_looks,'remainingAttempts':h['remainingReported'],'paidDispatch':h['paidDispatch'],'runnerSeenDuringTest':h['compilerConnected'],'persistentHostVerified':False,'generationCalls':0,'scope':'actual private Site D1/R2, temporary independent Python process, not an always-on host'}
++    (P/'reports/live.json').write_text(json.dumps(output,indent=2));print(json.dumps(output,indent=2))
++    assert result['state']=='Verified' and summary['matched'] and before==after and looks==after_looks
++if __name__=='__main__':main()
+--- /dev/null
++++ b/experiments/26/runtime/site_reprocess.py
+@@ -0,0 +1,41 @@
++"""Existing private Site queue -> same frozen compiler -> isolated verified artifacts.
++No image API. Lease recovery reuses saved raw. The wardrobe is never written."""
++import json, urllib.request, urllib.parse, urllib.error, os, tempfile, shutil
++from pathlib import Path
++from jobs import sha, decoded
++from site_bridge import URL, Site
++from worker import compile_saved
++class ReplaySite(Site):
++    def replay(self,action,method='GET',i=None,lease=None,body=None,headers=None,binary=False,**args):
++        params={'action':action,**args}
++        if i:params['id']=i
++        h={'OAI-Sites-Authorization':'Bearer '+self.token,'X-VELL-Bridge':'26',**(headers or {})}
++        if lease:h['X-VELL-Lease']=lease
++        class NoRedirect(urllib.request.HTTPRedirectHandler):
++            def redirect_request(self,*a,**k):return None
++        try:
++            req=urllib.request.Request(URL+'/service/reprocess?'+urllib.parse.urlencode(params),data=body,headers=h,method=method)
++            with urllib.request.build_opener(NoRedirect()).open(req,timeout=40) as r:
++                b=r.read(6_000_001)
++                if len(b)>6_000_000:raise ValueError('oversize')
++                return b if binary else json.loads(b)
++        except urllib.error.HTTPError as e:raise RuntimeError('reprocess '+action+': HTTP '+str(e.code)) from None
++def process(site,q,i):
++    c=site.replay('claim','POST',i,body=b'');lease=c['claim']
++    sh,rh=c['sourceSHA256'],c['rawSHA256']
++    source=site.replay('source',i=i,lease=lease,binary=True);raw=site.replay('raw',i=i,lease=lease,binary=True)
++    assert decoded(source)==sh and decoded(raw,True)==rh
++    # Unique private local candidate, never an already compiled input.
++    assert q.put(source)==sh and q.put(raw)==rh
++    root=q.root/'site-replays';root.mkdir(exist_ok=True)
++    tmp=Path(tempfile.mkdtemp(prefix=i+'-',dir=root))
++    try:
++        audit=compile_saved(q.object(sh),q.object(rh),c['kind'],c['background'],tmp/'compile',sh,rh)
++        dest=tmp/'compile/compiled';adapter=json.loads((dest/'result.json').read_text()) if (dest/'result.json').exists() else None
++        if audit['state']=='visual_review':
++            for name,h in audit['verifiedFiles'].items():
++                b=(dest/(name+'.bin')).read_bytes();assert sha(b)==h
++                assert site.replay('artifact','POST',i,lease,b,{'X-VELL-SHA':h},name=name)['sha']==h
++        done=site.replay('finish','POST',i,lease,json.dumps({'audit':audit,'adapter':adapter}).encode(),{'Content-Type':'application/json'})
++        return json.loads(done['job']['result_json'])
++    finally:shutil.rmtree(tmp,ignore_errors=True)
+--- /dev/null
++++ b/experiments/26/runtime/test_jobs.py
+@@ -0,0 +1,30 @@
++import tempfile,io,sqlite3
++from concurrent.futures import ThreadPoolExecutor
++from PIL import Image
++from jobs import Jobs
++def jpg():
++ b=io.BytesIO();Image.new('RGB',(400,400),'white').save(b,'JPEG');return b.getvalue()
++def raw():
++ b=io.BytesIO();Image.new('RGB',(704,1536),'gray').save(b,'PNG');return b.getvalue()
++def rejects(f):
++ try:f()
++ except (ValueError,OSError):return True
++ return False
++with tempfile.TemporaryDirectory() as d:
++ q=Jobs(d);b=jpg();i=q.stage(b,'tee')
++ assert q.stage(b,'tee')==i and q.get(i)['state']=='Awaiting Confirmation'
++ assert rejects(lambda:q.stage(b[:50]+b[-2:],'tee'))
++ assert rejects(lambda:q.stage(b,'shoes'))
++ assert q.cancel(i) and not q.cancel(i)
++ i=q.stage(b,'pants');q.approve_exact(i,b'exact request',43000)
++ assert q.reserve_test_only(i) and not q.reserve_test_only(i)
++ q=Jobs(d);q.recover();assert q.get(i)['state']=='Failed' and q.get(i)['error']=='dispatch-uncertain' and not q.retry_local(i)
++ i=q.stage(b,'shorts');q.replay(i,raw());q.move(i,'Raw Saved','Compiling')
++ q=Jobs(d);q.recover();assert q.get(i)['state']=='Raw Saved'
++ q.compile(i,lambda *args: {'state':'reject','issues':['segmentation']});assert q.get(i)['state']=='Failed';assert q.retry_local(i)
++ assert q.get(i)['raw'] and q.object(q.get(i)['raw']).exists()
++ j=q.stage(b,'zip-hoodie');q.approve_exact(j,b'exact second request',43000)
++ def reserve(_):return Jobs(d).reserve_test_only(j)
++ with ThreadPoolExecutor(8) as ex:assert sum(ex.map(reserve,range(30)))==1
++ assert q.db.execute("select count(*) from events where id=? and new='Processing'",(j,)).fetchone()[0]==1
++ print('PASS duplicate intake, corrupt input, unsupported category, cancellation, uncertain dispatch quarantine, local recovery, raw retention, atomic reservation under 30 contenders; no provider calls')
+--- /dev/null
++++ b/experiments/26/runtime/test_reprocess.cjs
+@@ -0,0 +1,31 @@
++const fs=require('fs'),assert=require('node:assert/strict'),{DatabaseSync}=require('node:sqlite'),crypto=require('crypto');
++const root=__dirname+'/../../site21',src=['backend.js','execution.js','reprocess26.js'].map(x=>fs.readFileSync(root+'/worker/'+x,'utf8')).join('\n');
++const {api}=new Function(src+';return {api}')(),d=new DatabaseSync(':memory:');
++for(const m of fs.readdirSync(root+'/drizzle').sort())d.exec(fs.readFileSync(root+'/drizzle/'+m,'utf8'));
++const bucket=new Map(),env={DB:{prepare(s){return {first:async()=>d.prepare(s).get(),all:async()=>({results:d.prepare(s).all()}),bind(...v){return {first:async()=>d.prepare(s).get(...v),all:async()=>({results:d.prepare(s).all(...v)}),run:async()=>d.prepare(s).run(...v)}}}}},BUCKET:{put:async(k,b)=>bucket.set(k,Buffer.from(b)),get:async k=>bucket.has(k)?{body:bucket.get(k),size:bucket.get(k).length,arrayBuffer:async()=>new Uint8Array(bucket.get(k)).buffer}:null}};
++const sha=b=>crypto.createHash('sha256').update(b).digest('hex'),id='1'.repeat(64);
++const p=__dirname+'/../../v24/state/d8fecf7c852e900304af55acd62c95984177f7b8cd5597967cfab23a219e6364';
++const source=fs.readFileSync(p+'/product.jpg'),raw=fs.readFileSync(p+'/raw.png'),audit=JSON.parse(fs.readFileSync(p+'/compile/universal-result.json')),adapter=JSON.parse(fs.readFileSync(p+'/compile/compiled/result.json')),h=sha(source),r=sha(raw);
++bucket.set('input/'+h,source);bucket.set('raw24/'+id+'/'+r,raw);
++d.prepare("INSERT INTO jobs21(id,source_sha,kind,state,created,updated,validation,raw_sha,preflight_json,result_json) VALUES(?,?,'חולצה','Ready',1,1,'test',?,?,?)").run(id,h,r,JSON.stringify({background:'gray'}),JSON.stringify({files:audit.verifiedFiles}));
++const snapshot=JSON.stringify(d.prepare('SELECT * FROM jobs21').all());
++const call=(a,i='',b=undefined,l='',hdr={},name='')=>api(new Request('https://test.local/service/reprocess?action='+a+'&id='+i+'&name='+name,{method:b===undefined?'GET':'POST',body:b,headers:{'X-VELL-Bridge':'26',...(l?{'X-VELL-Lease':l}:{}),...hdr}}),env);
++let n=0;const ok=x=>{assert(x);n++};
++(async()=>{
++ok((await call('queue','','', '',{'Origin':'https://test.local'})).status===403);
++let en=await (await call('enqueue',id,'')).json(),i=en.job.id;
++ok(en.job.state==='Queued');ok((await (await call('enqueue',id,'')).json()).job.id===i);
++let cs=await Promise.all([call('claim',i,''),call('claim',i,'')]);ok(cs.map(x=>x.status).sort().join(',')==='200,409');
++let lease=(await cs.find(x=>x.ok).json()).claim;
++ok(sha(Buffer.from(await (await call('raw',i,undefined,lease)).arrayBuffer()))===r);
++ok((await call('raw',i,undefined,'0'.repeat(64))).status===409);
++d.prepare('UPDATE reprocess26 SET lease_until=0 WHERE id=?').run(i);
++ok((await call('source',i,undefined,lease)).status===409);
++let c=await (await call('claim',i,'')).json();ok(c.claim!==lease);lease=c.claim;
++ok((await call('finish',i,JSON.stringify({audit,adapter}),lease)).status===409);
++for(const name of ['layer','occlusion']){let b=fs.readFileSync(p+'/compile/compiled/'+name+'.bin');ok((await call('artifact',i,b,lease,{'X-VELL-SHA':'0'.repeat(64)},name)).status===422);ok((await call('artifact',i,b,lease,{'X-VELL-SHA':sha(b)},name)).ok)}
++let done=await (await call('finish',i,JSON.stringify({audit,adapter}),lease)).json();ok(done.job.state==='Verified');
++ok((await call('claim',i,'')).status===409);ok(JSON.stringify(d.prepare('SELECT * FROM jobs21').all())===snapshot);
++ok(d.prepare('SELECT COUNT(*) n FROM dispatch24').get().n===0);
++console.log(n+' reprocess queue checks passed (mock D1/R2, saved real Ford fixture, zero provider calls)');
++})().catch(e=>{console.error(e);process.exit(1)});
+--- /dev/null
++++ b/experiments/26/runtime/worker.py
+@@ -0,0 +1,73 @@
++"""VELL 26 supervised worker: frozen compiler, never dispatch paid AI.
++Local state is persistent when backed by a persistent volume. Site mode
++prepares real incoming drafts, never spends or claims to be a hosted service.
++"""
++import argparse, json, os, signal, sys, time, uuid
++from importlib.metadata import version
++from pathlib import Path
++from jobs import Jobs, sha
++ROOT=Path(os.environ.get('VELL_COMPILER_ROOT',str(Path(__file__).resolve().parents[2]/'v21/compiler'))).resolve()
++sys.path.insert(0,str(ROOT/'universal'))
++from universal_compiler import compile_saved
++def verify_runtime():
++    versions={}
++    for line in (ROOT/'universal/requirements.txt').read_text().splitlines():
++        name,expected=line.split('==');actual=version(name)
++        if actual!=expected:raise RuntimeError('runtime-version-mismatch:'+name)
++        versions[name]=actual
++    import cv2, numpy, scipy
++    assert cv2.__version__.startswith('5.1.0')
++    return versions
++def atomic_json(p,d):
++    tmp=p.with_name(p.name+'.'+uuid.uuid4().hex)
++    with tmp.open('w') as f:
++        json.dump(d,f);f.flush();os.fsync(f.fileno())
++    os.replace(tmp,p)
++    fd=os.open(p.parent,os.O_DIRECTORY);os.fsync(fd);os.close(fd)
++def emit(**data):print(json.dumps(data,ensure_ascii=False),flush=True)
++def run(q,site=None,once=False,poll=2,reprocess_only=False):
++    versions=verify_runtime()
++    stop=False
++    def halt(*a):
++        nonlocal stop;stop=True
++    signal.signal(signal.SIGTERM,halt);signal.signal(signal.SIGINT,halt)
++    with q.worker_lock():
++        q.recover()
++        try:
++            while not stop:
++                atomic_json(q.root/'heartbeat.json',{'pid':os.getpid(),'at':time.time(),'ready':True,'generationEnabled':False,'versions':versions,'siteConfigured':site is not None,'hostPersistenceVerified':False})
++                if site:
++                    try:
++                        site.heart()
++                        for row in ([] if reprocess_only else site.call('queue')):
++                            if stop:break
++                            from site_bridge import one
++                            r=one(site,q,row['id'])
++                            emit(event='site-preflight',state=r['state'],generationCalls=0)
++                        from site_reprocess import process
++                        for row in site.replay('queue'):
++                            if stop:break
++                            result=process(site,q,row['id']);emit(event='site-reprocess',**result)
++                    except Exception as e:emit(event='site-unavailable',reason=type(e).__name__,generationCalls=0)
++                for r in q.db.execute("SELECT id FROM jobs WHERE state='Raw Saved' ORDER BY created").fetchall():
++                    if stop:break
++                    emit(event='compile-start',id=r['id']);t=time.monotonic()
++                    x=q.compile(r['id'],compile_saved)
++                    emit(event='compile-finish',id=r['id'],state=x['state'],seconds=round(time.monotonic()-t,3),generationCalls=0)
++                if once:break
++                time.sleep(poll)
++        finally:
++            atomic_json(q.root/'heartbeat.json',{'at':time.time(),'ready':False,'generationEnabled':False})
++def main():
++    os.umask(0o077)
++    p=argparse.ArgumentParser();p.add_argument('--state',required=True,type=Path)
++    p.add_argument('--site',action='store_true');p.add_argument('--reprocess-only',action='store_true');p.add_argument('--once',action='store_true');p.add_argument('--poll',type=float,default=2)
++    a=p.parse_args()
++    if a.poll<0.25:p.error('minimum poll interval .25s')
++    site=None
++    if a.site:
++        from site_reprocess import ReplaySite
++        # A mounted owner-authorized credential file, never embedded in code/logs.
++        site=ReplaySite(Path(os.environ['VELL_SITE_TOKEN_FILE']).read_text().strip())
++    run(Jobs(a.state),site,a.once,a.poll,a.reprocess_only)
++if __name__=='__main__':main()
+--- /dev/null
++++ b/experiments/26/site26.patch
+@@ -0,0 +1,128 @@
++diff --git a/drizzle/0004_reprocess26.sql b/drizzle/0004_reprocess26.sql
++new file mode 100644
++index 0000000..e2aa345
++--- /dev/null
+++++ b/drizzle/0004_reprocess26.sql
++@@ -0,0 +1,5 @@
+++CREATE TABLE IF NOT EXISTS reprocess26 (
+++ id TEXT PRIMARY KEY, job_id TEXT NOT NULL, source_sha TEXT NOT NULL, raw_sha TEXT NOT NULL,
+++ state TEXT NOT NULL, lease_sha TEXT, lease_until INTEGER, report_key TEXT, result_json TEXT,
+++ created INTEGER NOT NULL, updated INTEGER NOT NULL
+++);
++diff --git a/scripts/build.py b/scripts/build.py
++index 76ceb82..a3c023e 100644
++--- a/scripts/build.py
+++++ b/scripts/build.py
++@@ -27,5 +27,5 @@ export default {async fetch(req,env){
++ }};
++ """
++ # Keep exact assets bytes intact, generated JS contains only files specifically enumerated above.
++-(dist/'server/index.js').write_text((r/'web/layer-contract.js').read_text()+'\n'+(r/'worker/backend.js').read_text()+'\n'+(r/'worker/execution.js').read_text()+'\nconst ASSETS='+json.dumps(assets,separators=(',',':'))+';\n'+tail)
+++(dist/'server/index.js').write_text((r/'web/layer-contract.js').read_text()+'\n'+(r/'worker/backend.js').read_text()+'\n'+(r/'worker/execution.js').read_text()+'\n'+(r/'worker/reprocess26.js').read_text()+'\nconst ASSETS='+json.dumps(assets,separators=(',',':'))+';\n'+tail)
++ print('Worker bytes:',(dist/'server/index.js').stat().st_size,'assets:',len(assets),'D1 migration:',(dist/'drizzle/0000_wardrobe.sql').exists())
++diff --git a/web/app.js b/web/app.js
++index 1b2f94c..a37a28c 100644
++--- a/web/app.js
+++++ b/web/app.js
++@@ -73,7 +73,7 @@ async function refresh(){
++  try{
++  const [res,health]=await Promise.all([fetch(api),fetch('/api/health')]);if(!res.ok||!health.ok)throw Error('server');
++  const rows=await res.json(),h=await health.json();
++- $('bridgeStatus').textContent=h.remainingReported===0?'ניסיון הבטא נרשם. אין ניסיון חוזר אוטומטי.':'הבקשה המאושרת מועברת למנוע המחקר כאשר הוא מחובר. הרצה קבועה ברקע עדיין לא הוכחה.';
+++ $('bridgeStatus').textContent=(h.compilerConnected?'מנוע הכנה מחובר כרגע. ':'מנוע העיבוד לא מחובר כרגע. ')+(h.remainingReported===0?'ניסיון הבטא נוצל; עיבוד בתשלום נעול. ':'עיבוד בתשלום דורש אישור. ')+'טרם אומת שרת עיבוד קבוע.'+(h.savedRawReplaysVerified?' שחזור פלט שמור בשרת אומת ללא AI.':'');
++  const states={'Awaiting Confirmation':'ממתין להכנה','Preparing':'מכין בקשה…','Prepared - Awaiting Approval':'הבקשה מוכנה · ממתינה לאישור','Approved - Awaiting Runner':'אושר · ממתין למנוע','Processing':'עיבוד AI · ניסיון יחיד','Raw Saved':'הפלט נשמר · ממתין לחילוץ','Compiling':'חילוץ ובקרת איכות','Quality Review':'מוכן לבדיקה חזותית','Ready':'נשמר בארון','Failed - No Retry':'העיבוד נכשל · ללא ניסיון חוזר','Failed - Quality Gate':'נפסל בבקרת איכות','Failed - Visual Review':'נדחה בבדיקה חזותית','Needs Review':'דרושה בדיקה','Cancelled':'בוטל'};
++  $('jobs').replaceChildren();
++  for(const r of rows){
++diff --git a/worker/backend.js b/worker/backend.js
++index 1e081eb..c445fb6 100644
++--- a/worker/backend.js
+++++ b/worker/backend.js
++@@ -96,10 +96,11 @@ async function api(req,env){
++  // Entire deployed Site is owner-only at Sites access gate. No anonymous/public deployment.
++  if(p==='/service/runner')return runnerApi(req,env,u);
++  if(p==='/service/execution')return executionApi(req,env,u);
+++ if(p==='/service/reprocess')return reprocess26(req,env,u);
++  if(p==='/api/asset'&&method==='GET')return assetApi(req,env,u);
++  if(p==='/api/health'&&method==='GET'){
++   const h=await db.prepare('SELECT seen,mode FROM runner_heartbeat22 WHERE id=1').first();
++-  const d=await db.prepare('SELECT slot FROM dispatch24 WHERE slot=1').first();return J({version:'24',approvalEnabled:!d,paidDispatch:false,executionBridge:true,compilerConnected:!!h&&Date.now()-h.seen<30000,lastRunnerSeen:h?.seen||null,persistentRunnerConfirmed:false,remainingReported:d?0:1,preflightBridge:true,approvalCapsMicrousd:[50000,100000]});
+++  const d=await db.prepare('SELECT slot FROM dispatch24 WHERE slot=1').first();const replay=await db.prepare("SELECT COUNT(*) AS n FROM reprocess26 WHERE state='Verified'").first();return J({version:'26',savedRawReplaysVerified:replay.n,runnerMode:h?.mode||null,approvalEnabled:!d,paidDispatch:false,executionBridge:true,compilerConnected:!!h&&Date.now()-h.seen<30000,lastRunnerSeen:h?.seen||null,persistentRunnerConfirmed:false,remainingReported:d?0:1,preflightBridge:true,approvalCapsMicrousd:[50000,100000]});
++  }
++  if(p==='/api/photo'&&method==='GET'){
++   const id=u.searchParams.get('id');if(!jobId(id))return J({},400);
++diff --git a/worker/reprocess26.js b/worker/reprocess26.js
++new file mode 100644
++index 0000000..01c2a94
++--- /dev/null
+++++ b/worker/reprocess26.js
++@@ -0,0 +1,70 @@
+++// Zero-cost background reprocessing of immutable saved raw, isolated from wardrobe.
+++// No provider dispatch; authorization uses existing owner-private Site service gate.
+++async function reprocess26(req,env,u){
+++ const db=env.DB,action=u.searchParams.get('action'),id=u.searchParams.get('id'),method=req.method,now=Date.now();
+++ if(req.headers.get('oai-authenticated-user-id')||req.headers.get('Origin')||req.headers.get('X-VELL-Bridge')!=='26')return J({error:'service-only'},403);
+++ const select='SELECT id,job_id,source_sha,raw_sha,state,lease_until,created,updated,result_json FROM reprocess26';
+++ if(action==='queue'&&method==='GET')return J((await db.prepare(select+" WHERE state='Queued' OR (state='Compiling' AND lease_until<?) ORDER BY created LIMIT 10").bind(now).all()).results);
+++ if(!jobId(id))return J({error:'id'},400);
+++ if(action==='enqueue'&&method==='POST'){
+++  const r=await getJob(db,id);
+++  // Legacy live integration only has the first real category on the current site.
+++  // Other categories are compiled by the same offline worker; never misroute them.
+++  if(!r||r.kind!=='חולצה'||r.state!=='Ready'||!jobId(r.raw_sha))return J({error:'no-accepted-saved-raw'},409);
+++  const rid=await hex(new TextEncoder().encode(id+':'+r.raw_sha+':26'));
+++  await db.prepare("INSERT OR IGNORE INTO reprocess26(id,job_id,source_sha,raw_sha,state,created,updated) VALUES(?,?,?,?,'Queued',?,?)").bind(rid,id,r.source_sha,r.raw_sha,now,now).run();
+++  return J({job:await db.prepare(select+' WHERE id=?').bind(rid).first(),generationCalls:0});
+++ }
+++ let row=await db.prepare('SELECT * FROM reprocess26 WHERE id=?').bind(id).first();
+++ if(!row)return J({error:'missing-replay'},404);
+++ const original=await getJob(db,row.job_id);
+++ if(!original||original.state!=='Ready'||original.source_sha!==row.source_sha||original.raw_sha!==row.raw_sha)return J({error:'original-changed'},409);
+++ if(action==='status'&&method==='GET')return J(await db.prepare(select+' WHERE id=?').bind(id).first());
+++ if(action==='claim'&&method==='POST'){
+++  const token=await exactToken(),lease=await hex(new TextEncoder().encode(token)),until=now+300000;
+++  await db.prepare("UPDATE reprocess26 SET state='Compiling',lease_sha=?,lease_until=?,updated=? WHERE id=? AND (state='Queued' OR (state='Compiling' AND lease_until<?))").bind(lease,until,now,id,now).run();
+++  const a=await db.prepare('SELECT * FROM reprocess26 WHERE id=?').bind(id).first();
+++  if(a?.lease_sha!==lease||a.state!=='Compiling')return J({error:'not-claimable'},409);
+++  return J({claim:token,sourceSHA256:row.source_sha,rawSHA256:row.raw_sha,kind:'tee',background:JSON.parse(original.preflight_json).background});
+++ }
+++ const token=req.headers.get('X-VELL-Lease');
+++ if(!jobId(token)||row.state!=='Compiling'||row.lease_until<now||await hex(new TextEncoder().encode(token))!==row.lease_sha)return J({error:'lease'},409);
+++ if((action==='source'||action==='raw')&&method==='GET'){
+++  const key=action==='source'?'input/'+row.source_sha:'raw24/'+row.job_id+'/'+row.raw_sha;
+++  const expected=action==='source'?row.source_sha:row.raw_sha,o=await env.BUCKET.get(key);
+++  if(!o||o.size>5_000_000)return J({error:'missing-input'},404);
+++  const b=await o.arrayBuffer();if(await hex(b)!==expected)return J({error:'input-digest'},422);
+++  return new Response(b,{headers:{'Content-Type':'application/octet-stream','Cache-Control':'no-store'}});
+++ }
+++ if(action==='artifact'&&method==='POST'){
+++  const n=u.searchParams.get('name'),sha=req.headers.get('X-VELL-SHA');
+++  if(!['layer','occlusion'].includes(n)||!jobId(sha))return J({error:'artifact'},422);
+++  let b;try{b=await bounded(req,2500000);const expected=691*1536*(n==='layer'?4:1);const r={headers:new Headers(),body:new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))};if((await bounded(r,expected)).byteLength!==expected)throw Error('grid')}catch{return J({error:'artifact-grid'},422)}
+++  if(await hex(b)!==sha)return J({error:'artifact-digest'},422);
+++  await env.BUCKET.put('reprocess26/'+id+'/'+row.lease_sha+'/'+n+'/'+sha,b);
+++  return J({sha});
+++ }
+++ if(action==='finish'&&method==='POST'){
+++  let q;try{q=JSON.parse(new TextDecoder().decode(await bounded(req,350000)))}catch{return J({error:'report'},400)}
+++  const a=q?.audit,r=q?.adapter;
+++  if(a?.sourceSHA256!==row.source_sha||a?.rawSHA256!==row.raw_sha||a?.route?.kind!=='tee'||a.generationCalls!==0)return J({error:'provenance'},422);
+++  let passed=a.state==='visual_review'&&Array.isArray(a.issues)&&a.issues.length===0&&a.requiresOwnerVisualReview===true;
+++  let matched=false;
+++  if(passed){
+++   if(r?.rig!=='vell-reference-03-v1'||r.sourceSHA256!==row.source_sha||r.rawSHA256!==row.raw_sha||r.manualEdits!==0||r.generationCalls!==0||r.quality?.status!=='visual_review'||r.quality?.issues?.length!==0||r.registration?.robustCandidate!==true)return J({error:'quality-gate'},422);
+++   const previous=JSON.parse(original.result_json).files;matched=true;
+++   for(const n of ['layer','occlusion']){
+++    const sha=a.verifiedFiles?.[n],o=await env.BUCKET.get('reprocess26/'+id+'/'+row.lease_sha+'/'+n+'/'+sha);
+++    if(!jobId(sha)||r.files?.[n+'.bin']!==sha||!o||await hex(await o.arrayBuffer())!==sha)return J({error:'artifact-missing'},409);
+++    if(sha!==previous[n])matched=false;
+++   }
+++  }else if(!['reject','blocked','needs_confirmation','unsupported'].includes(a.state)||!Array.isArray(a.issues))return J({error:'report-state'},422);
+++  const state=passed?(matched?'Verified':'Mismatch'):'Failed',summary={state,matched,issues:a.issues,generationCalls:0,rawSHA256:row.raw_sha,sourceSHA256:row.source_sha,files:passed?a.verifiedFiles:null,wardrobeUnchanged:true};
+++  const key='reprocess26/'+id+'/'+row.lease_sha+'/report.json';
+++  await env.BUCKET.put(key,JSON.stringify(q));
+++  await db.prepare("UPDATE reprocess26 SET state=?,report_key=?,result_json=?,lease_sha=NULL,lease_until=NULL,updated=? WHERE id=? AND state='Compiling' AND lease_sha=? AND lease_until>=?").bind(state,key,JSON.stringify(summary),Date.now(),id,row.lease_sha,Date.now()).run();
+++  const done=await db.prepare(select+' WHERE id=?').bind(id).first();
+++  return J({job:done},done.state===state?200:409);
+++ }
+++ return J({error:'unknown-action'},404);
+++}
